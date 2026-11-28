@@ -210,6 +210,7 @@ The jobs run in this order: detect (compares the pin with the osxexperts.net pag
 
 - Prerequisite: a GitHub App installed on the consumer's repository with the repository permissions Contents (read and write) and Pull requests (read and write), its client ID in the repository variable `FFMPEG_WATCH_APP_CLIENT_ID`, and its private key (the contents of the `.pem`) in the repository secret `FFMPEG_WATCH_APP_PRIVATE_KEY`. The token land creates carries only those two permissions. Without the variable or the secret, land fails at its first step
 - When land fails because an open PR whose head is `ffmpeg-watch/` remains from an earlier run, close or merge that PR, then run again
+- When land fails because `build_assets/ffmpeg.json` on master is not the one detect compared or smoke tested, run again: the next detect compares the pin on master
 - When detect exits 3 (no address of a host accepted the connection, [Bundled ffmpeg pin](#bundled-ffmpeg-pin-ffmpeg_release)), the detect job passes with a warning and the job `retry` dispatches `ffmpeg-watch.yml` on master with the input `detect_attempt` one higher, which runs detect on another runner; when attempt 3 exits 3, detect fails the run. A runner that cannot connect to www.osxexperts.net stays unable to for minutes while other runners connect
 
 ## Compatibility policy

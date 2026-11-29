@@ -236,7 +236,7 @@ def _download_deno(app: App):
 
 
 def _get_ffmpeg_win_url(app: App) -> str:
-    """Get the download URL for the win64 build of the pin's Windows ffmpeg series."""
+    """Get the download URL for the win64 gpl build of the pin's Windows ffmpeg series."""
     series = ffmpeg_release.load_pin(app.ffmpeg_pin)["windows_x64"]["series"]
     print(f"Fetching the ffmpeg {series} build (BtbN/FFmpeg-Builds latest)...")
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")

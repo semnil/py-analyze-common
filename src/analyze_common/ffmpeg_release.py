@@ -202,7 +202,7 @@ def _series_key(series: str) -> tuple[int, int]:
 
 
 def btbn_asset(release: dict, series: str) -> dict:
-    """The win64 build of ``series`` in BtbN's ``latest`` release: ``{"name", "url"}``."""
+    """The win64 gpl build of ``series`` in BtbN's ``latest`` release: ``{"name", "url"}``."""
     asset = _btbn_build(release, series)
     if asset is None:
         raise _no_btbn_build(f"the {series} series")
@@ -210,8 +210,8 @@ def btbn_asset(release: dict, series: str) -> dict:
 
 
 def windows_series(release: dict, target: str, current: str) -> str:
-    """The series Windows bundles: ``target`` when BtbN's ``latest`` release has its win64 build, otherwise the
-    newest series it has a win64 build of from ``current`` up to ``target``; FfmpegReleaseError when it has none."""
+    """The series Windows bundles: ``target`` when BtbN's ``latest`` release has its win64 gpl build, otherwise the
+    newest series it has a win64 gpl build of from ``current`` up to ``target``; FfmpegReleaseError when it has none."""
     if _btbn_build(release, target) is not None:
         return target
     low, high = sorted((current, target), key=_series_key)
@@ -369,8 +369,8 @@ def detect(pin_path, version_file, candidate_path, *, token=None,
     release = fetch_btbn(token)
     windows = windows_series(release, macos["series"], pin["windows_x64"]["series"])
     if windows != macos["series"]:
-        print(f"BtbN/FFmpeg-Builds latest has no win64 build of the {macos['series']} series; "
-              f"Windows bundles {windows}", file=sys.stderr)
+        print(f"BtbN/FFmpeg-Builds latest has no win64 {'/'.join(WINDOWS_LICENSES)} build of the "
+              f"{macos['series']} series; Windows bundles {windows}", file=sys.stderr)
     offer = {"macos_arm64": macos, "windows_x64": {"series": windows}}
     repo = Path(pin_path).resolve().parent
     released_tag = latest_release_tag(repo)

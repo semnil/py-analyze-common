@@ -500,7 +500,7 @@ class TestDetect:
             "true", "true", "9.0", "8.1")
         assert fr.load_pin(candidate) == _pin("9.0", "9", DIGEST_FFMPEG, DIGEST_FFPROBE, windows="8.1")
         assert [tool for tool, _ in fetched] == ["ffmpeg", "ffprobe"]
-        assert "no win64 build of the 9.0 series; Windows bundles 8.1" in capsys.readouterr().err
+        assert "no win64 gpl build of the 9.0 series; Windows bundles 8.1" in capsys.readouterr().err
 
     def test_windows_catches_up_without_fetching_macos(self, repo, tmp_path):
         behind = _pin("9.0", "9", DIGEST_FFMPEG, DIGEST_FFPROBE, windows="8.1")
@@ -526,7 +526,7 @@ class TestDetect:
         result, candidate = self._run(repo, tmp_path, _site_page("9.1", "91"), btbn=release)
         assert (result["pin_update"], result["series"], result["windows_series"]) == ("true", "9.1", "9.0")
         assert fr.load_pin(candidate) == _pin("9.1", "91", DIGEST_FFMPEG, DIGEST_FFPROBE, windows="9.0")
-        assert "no win64 build of the 9.1 series; Windows bundles 9.0" in capsys.readouterr().err
+        assert "no win64 gpl build of the 9.1 series; Windows bundles 9.0" in capsys.readouterr().err
 
     def test_btbn_without_either_series_fails_without_a_candidate(self, repo, tmp_path):
         _commit(repo, "1.4.1", pin=_pin(), tag="v1.4.1")

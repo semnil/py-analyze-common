@@ -53,8 +53,11 @@ import os
 import re
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.request
 import zipfile
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -226,13 +229,39 @@ def windows_series(release: dict, target: str, current: str) -> str:
     raise _no_btbn_build(f"the {target} series, nor of a series from {low} to {high}")
 
 
+def _retry_after(value: str, timeout: int) -> float | None:
+    """Read a Retry-After delay only when it fits within the fetch timeout."""
+    try:
+        if re.fullmatch(r"[0-9]+", value):
+            delay = int(value)
+        else:
+            date = parsedate_to_datetime(value)
+            if date.tzinfo is None:
+                return None
+            delay = max(0, date.timestamp() - time.time())
+        return delay if delay <= timeout else None
+    except (ValueError, TypeError, OverflowError):
+        return None
+
+
 def _read(url: str, timeout: int, token: str | None = None) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "analyze-common"})
     if token:
         request.add_header("Authorization", f"Bearer {token}")
         request.add_header("Accept", "application/vnd.github+json")
-    with network.urlopen(request, timeout) as response:
-        return response.read()
+    for attempt in range(2):
+        try:
+            with network.urlopen(request, timeout) as response:
+                return response.read()
+        except urllib.error.HTTPError as e:
+            retry_after = e.headers.get("Retry-After", "")
+            detail = f"{e.url}: HTTP {e.code} {e.reason} (Retry-After: {retry_after!r})"
+            e.close()
+            delay = _retry_after(retry_after, timeout) if e.code == 429 and attempt == 0 else None
+            if delay is None:
+                raise FfmpegReleaseError(detail) from e
+            print(f"{detail}; retrying once after {delay:g} seconds", file=sys.stderr)
+            time.sleep(delay)
 
 
 def fetch_osxexperts(url: str = OSXEXPERTS_URL) -> str:

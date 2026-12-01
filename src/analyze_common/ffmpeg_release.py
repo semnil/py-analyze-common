@@ -57,6 +57,7 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
+from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -73,6 +74,15 @@ EXIT_UNREACHABLE = 3
 
 _PAGE_TIMEOUT = 60
 _DOWNLOAD_TIMEOUT = 300
+_HTTP_DATE = re.compile(
+    r"(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), [0-9]{2} "
+    r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2} GMT"
+    r"|(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), [0-9]{2}-"
+    r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-(?P<short_year>[0-9]{2}) "
+    r"[0-9]{2}:[0-9]{2}:[0-9]{2} GMT"
+    r"|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) "
+    r"(?:[0-9]{2}| [0-9]) [0-9]{2}:[0-9]{2}:[0-9]{2} [0-9]{4})"
+)
 _SERIES = re.compile(r"[0-9]+\.[0-9]+")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _BTBN_NAME = re.compile(r"ffmpeg-n([0-9]+\.[0-9]+)-latest-win64-[a-z]+-\1\.zip")
@@ -232,13 +242,24 @@ def windows_series(release: dict, target: str, current: str) -> str:
 def _retry_after(value: str, timeout: int) -> float | None:
     """Read a Retry-After delay only when it fits within the fetch timeout."""
     try:
+        value = value.strip(" \t")
         if re.fullmatch(r"[0-9]+", value):
             delay = int(value)
         else:
-            date = parsedate_to_datetime(value)
-            if date.tzinfo is None:
+            match = _HTTP_DATE.fullmatch(value)
+            if match is None:
                 return None
-            delay = max(0, date.timestamp() - time.time())
+            date = parsedate_to_datetime(value).replace(tzinfo=timezone.utc)
+            now = time.time()
+            if match["short_year"] is not None:
+                current = datetime.fromtimestamp(now, timezone.utc)
+                upper_year = current.year + 50
+                year = upper_year - (upper_year - int(match["short_year"])) % 100
+                date = date.replace(year=year)
+                if (date.year, date.month, date.day, date.hour, date.minute, date.second) > (
+                        upper_year, current.month, current.day, current.hour, current.minute, current.second):
+                    date = date.replace(year=year - 100)
+            delay = max(0, date.timestamp() - now)
         return delay if delay <= timeout else None
     except (ValueError, TypeError, OverflowError):
         return None
@@ -254,10 +275,12 @@ def _read(url: str, timeout: int, token: str | None = None) -> bytes:
             with network.urlopen(request, timeout) as response:
                 return response.read()
         except urllib.error.HTTPError as e:
-            retry_after = e.headers.get("Retry-After", "")
+            retry_values = [value for name, value in e.headers.items() if name.lower() == "retry-after"]
+            retry_after = ", ".join(retry_values)
             detail = f"{e.url}: HTTP {e.code} {e.reason} (Retry-After: {retry_after!r})"
             e.close()
-            delay = _retry_after(retry_after, timeout) if e.code == 429 and attempt == 0 else None
+            delay = (_retry_after(retry_after, timeout)
+                     if e.code == 429 and attempt == 0 and len(retry_values) == 1 else None)
             if delay is None:
                 raise FfmpegReleaseError(detail) from e
             print(f"{detail}; retrying once after {delay:g} seconds", file=sys.stderr)

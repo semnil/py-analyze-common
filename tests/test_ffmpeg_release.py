@@ -1,6 +1,7 @@
 """Tests for analyze_common.ffmpeg_release (pin file, osxexperts.net page, BtbN, detect)."""
 
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -293,6 +294,64 @@ class TestConnectionError:
 
 
 class TestHttpRateLimit:
+    @pytest.mark.parametrize("fetch", ["page", "listing", "ffmpeg", "ffprobe"])
+    @pytest.mark.parametrize("header, delay", [
+        (b"Retry-After: 5 \t", 5),
+        (b"Retry-After: Thu, 01 Jan 1970 00:16:45 GMT", 5),
+        (b"Retry-After: Thursday, 01-Jan-70 00:16:45 GMT", 5),
+        (b"Retry-After: Thu Jan  1 00:16:45 1970", 5),
+        (b"Retry-After: Thu, 01 Jan 1970 00:16:45 GMT junk", None),
+        (b"Retry-After: Thu, 01 Jan 1970 00:16:45 +0000", None),
+        (b"Retry-After: 5\r\nRetry-After: 300", None),
+        (b"Retry-After: 5\r\nRetry-After: 5", None),
+        (b"Retry-After: 5, 300", None),
+    ])
+    def test_header_forms_in_every_fetch(self, monkeypatch, fetch, header, delay):
+        headers = http.client.parse_headers(io.BytesIO(header + b"\r\n\r\n"))
+        error = urllib.error.HTTPError(fr.OSXEXPERTS_URL, 429, "busy", headers, io.BytesIO())
+        calls, waits = [], []
+        binary = b"binary"
+        payload = _zip(**{fetch: binary}) if fetch in fr.TOOLS else b"{}"
+
+        def open_request(request, timeout):
+            calls.append((request.full_url, timeout))
+            if len(calls) == 1:
+                raise error
+            assert error.closed
+            return io.BytesIO(payload)
+
+        def run():
+            if fetch == "page":
+                return fr.fetch_osxexperts()
+            if fetch == "listing":
+                return fr.fetch_btbn_latest()
+            return fr.fetch_macos_binary({"url": f"https://www.osxexperts.net/{fetch}.zip",
+                                          "sha256": hashlib.sha256(binary).hexdigest()}, fetch)
+
+        monkeypatch.setattr(fr.network, "urlopen", open_request)
+        monkeypatch.setattr("time.time", lambda: 1000)
+        monkeypatch.setattr("time.sleep", waits.append)
+        if delay is None:
+            with pytest.raises(fr.FfmpegReleaseError, match="HTTP 429"):
+                run()
+            assert len(calls) == 1 and waits == []
+        else:
+            assert run() == (binary if fetch in fr.TOOLS else "{}" if fetch == "page" else {})
+            assert len(calls) == 2 and calls[0] == calls[1] and waits == [delay]
+        assert error.closed
+
+    @pytest.mark.parametrize("now, value, expected", [
+        ("2050-01-01T00:00:00+00:00", "Saturday, 01-Jan-50 00:00:05 GMT", 5),
+        ("2070-01-01T00:00:00+00:00", "Wednesday, 01-Jan-70 00:00:05 GMT", 5),
+        ("2099-12-31T23:59:55+00:00", "Friday, 01-Jan-00 00:00:00 GMT", 5),
+        ("2026-01-01T00:00:00+00:00", "Wednesday, 01-Jan-76 00:00:01 GMT", 0),
+    ])
+    def test_rfc850_year_is_relative_to_the_current_time(self, monkeypatch, now, value, expected):
+        from datetime import datetime
+
+        monkeypatch.setattr("time.time", lambda: datetime.fromisoformat(now).timestamp())
+        assert fr._retry_after(value, 60) == expected
+
     @pytest.mark.parametrize("retry_after, delay", [("5", 5), ("0", 0), ("60", 60),
                                                    (formatdate(1005, usegmt=True), 5),
                                                    (formatdate(999, usegmt=True), 0)])

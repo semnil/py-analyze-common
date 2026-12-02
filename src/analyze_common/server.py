@@ -27,9 +27,10 @@ MAX_TRACKS = 6
 
 class GuiServer(ThreadingHTTPServer):
     """Loopback server whose listen backlog holds the burst of connections a
-    webview opens while loading the page and its scripts in parallel."""
+    webview opens while loading the page and its scripts in parallel: 64, or
+    Python's own default when that is larger (``socket.SOMAXCONN`` from 3.15)."""
 
-    request_queue_size = 64
+    request_queue_size = max(64, ThreadingHTTPServer.request_queue_size)
 
 
 class ClientDisconnected(Exception):

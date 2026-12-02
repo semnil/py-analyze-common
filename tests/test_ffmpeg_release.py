@@ -1,12 +1,14 @@
 """Tests for analyze_common.ffmpeg_release (pin file, osxexperts.net page, BtbN, detect)."""
 
 import hashlib
+import http.client
 import io
 import json
 import os
 import subprocess
 import urllib.error
 import zipfile
+from email.utils import formatdate
 
 import pytest
 
@@ -289,6 +291,141 @@ class TestConnectionError:
         with pytest.raises(urllib.error.URLError) as raised:
             fr.fetch_osxexperts("https://pin.invalid/")
         assert str(raised.value.reason) == unreachable_host
+
+
+class TestHttpRateLimit:
+    @pytest.mark.parametrize("fetch", ["page", "listing", "ffmpeg", "ffprobe"])
+    @pytest.mark.parametrize("header, delay", [
+        (b"Retry-After: 5 \t", 5),
+        (b"Retry-After: Thu, 01 Jan 1970 00:16:45 GMT", 5),
+        (b"Retry-After: Thursday, 01-Jan-70 00:16:45 GMT", 5),
+        (b"Retry-After: Thu Jan  1 00:16:45 1970", 5),
+        (b"Retry-After: Thu, 01 Jan 1970 00:16:45 GMT junk", None),
+        (b"Retry-After: Thu, 01 Jan 1970 00:16:45 +0000", None),
+        (b"Retry-After: 5\r\nRetry-After: 300", None),
+        (b"Retry-After: 5\r\nRetry-After: 5", None),
+        (b"Retry-After: 5, 300", None),
+    ])
+    def test_header_forms_in_every_fetch(self, monkeypatch, fetch, header, delay):
+        headers = http.client.parse_headers(io.BytesIO(header + b"\r\n\r\n"))
+        error = urllib.error.HTTPError(fr.OSXEXPERTS_URL, 429, "busy", headers, io.BytesIO())
+        calls, waits = [], []
+        binary = b"binary"
+        payload = _zip(**{fetch: binary}) if fetch in fr.TOOLS else b"{}"
+
+        def open_request(request, timeout):
+            calls.append((request.full_url, timeout))
+            if len(calls) == 1:
+                raise error
+            assert error.closed
+            return io.BytesIO(payload)
+
+        def run():
+            if fetch == "page":
+                return fr.fetch_osxexperts()
+            if fetch == "listing":
+                return fr.fetch_btbn_latest()
+            return fr.fetch_macos_binary({"url": f"https://www.osxexperts.net/{fetch}.zip",
+                                          "sha256": hashlib.sha256(binary).hexdigest()}, fetch)
+
+        monkeypatch.setattr(fr.network, "urlopen", open_request)
+        monkeypatch.setattr("time.time", lambda: 1000)
+        monkeypatch.setattr("time.sleep", waits.append)
+        if delay is None:
+            with pytest.raises(fr.FfmpegReleaseError, match="HTTP 429"):
+                run()
+            assert len(calls) == 1 and waits == []
+        else:
+            assert run() == (binary if fetch in fr.TOOLS else "{}" if fetch == "page" else {})
+            assert len(calls) == 2 and calls[0] == calls[1] and waits == [delay]
+        assert error.closed
+
+    @pytest.mark.parametrize("now, value, expected", [
+        ("2050-01-01T00:00:00+00:00", "Saturday, 01-Jan-50 00:00:05 GMT", 5),
+        ("2070-01-01T00:00:00+00:00", "Wednesday, 01-Jan-70 00:00:05 GMT", 5),
+        ("2099-12-31T23:59:55+00:00", "Friday, 01-Jan-00 00:00:00 GMT", 5),
+        ("2026-01-01T00:00:00+00:00", "Wednesday, 01-Jan-76 00:00:01 GMT", 0),
+    ])
+    def test_rfc850_year_is_relative_to_the_current_time(self, monkeypatch, now, value, expected):
+        from datetime import datetime
+
+        monkeypatch.setattr("time.time", lambda: datetime.fromisoformat(now).timestamp())
+        assert fr._retry_after(value, 60) == expected
+
+    @pytest.mark.parametrize("retry_after, delay", [("5", 5), ("0", 0), ("60", 60),
+                                                   (formatdate(1005, usegmt=True), 5),
+                                                   (formatdate(999, usegmt=True), 0)])
+    def test_waits_once_then_returns_the_response(self, monkeypatch, capsys, retry_after, delay):
+        error = urllib.error.HTTPError(fr.OSXEXPERTS_URL, 429, "Too Many Requests",
+                                       {"Retry-After": retry_after}, io.BytesIO(b"busy"))
+        calls, waits = [], []
+
+        def open_request(request, timeout):
+            calls.append((request.full_url, timeout, request.get_header("Authorization")))
+            if len(calls) == 1:
+                raise error
+            assert error.closed
+            return io.BytesIO(b"page")
+
+        monkeypatch.setattr(fr.network, "urlopen", open_request)
+        monkeypatch.setattr("time.time", lambda: 1000)
+        monkeypatch.setattr("time.sleep", waits.append)
+        assert fr._read(fr.OSXEXPERTS_URL, 60, "test-token") == b"page"
+        assert waits == [delay]
+        assert calls == [(fr.OSXEXPERTS_URL, 60, "Bearer test-token")] * 2
+        log = capsys.readouterr().err
+        assert fr.OSXEXPERTS_URL in log and "429" in log and "retry" in log
+        assert "test-token" not in log
+
+    @pytest.mark.parametrize("retry_after", [None, "", "bad", "-1", "1.5", "61",
+                                              pytest.param("9" * 5000, id="oversized-number"),
+                                              "Thu, 01 Jan 1970 00:16:45",
+                                              formatdate(1061, usegmt=True)])
+    def test_invalid_or_long_delay_fails_without_retry(self, monkeypatch, retry_after):
+        headers = {} if retry_after is None else {"Retry-After": retry_after}
+        error = urllib.error.HTTPError(fr.OSXEXPERTS_URL, 429, "Too Many Requests", headers, io.BytesIO())
+        calls = []
+
+        def fail(request, timeout):
+            calls.append(request.full_url)
+            raise error
+
+        monkeypatch.setattr(fr.network, "urlopen", fail)
+        monkeypatch.setattr("time.time", lambda: 1000)
+        monkeypatch.setattr("time.sleep", lambda delay: pytest.fail("must not wait"))
+        with pytest.raises(fr.FfmpegReleaseError, match="https://www.osxexperts.net/.*429"):
+            fr._read(fr.OSXEXPERTS_URL, 60)
+        assert calls == [fr.OSXEXPERTS_URL]
+        assert error.closed
+
+    @pytest.mark.parametrize("status, attempts", [(429, 2), (403, 1), (404, 1), (503, 1)])
+    def test_persistent_http_error_stops_and_names_the_url(self, monkeypatch, status, attempts):
+        errors, waits = [], []
+
+        def fail(request, timeout):
+            error = urllib.error.HTTPError(request.full_url, status, "busy", {"Retry-After": "5"}, io.BytesIO())
+            errors.append(error)
+            raise error
+
+        monkeypatch.setattr(fr.network, "urlopen", fail)
+        monkeypatch.setattr("time.sleep", waits.append)
+        with pytest.raises(fr.FfmpegReleaseError, match=f"https://www.osxexperts.net/.*{status}.*Retry-After"):
+            fr._read(fr.OSXEXPERTS_URL, 60)
+        assert len(errors) == attempts
+        assert waits == ([5] if status == 429 else [])
+        assert all(error.closed for error in errors)
+
+    def test_real_http_response_is_retried(self, http_server, monkeypatch):
+        def recover(handler):
+            http_server.add("/page", b"recovered")
+            return b"busy"
+
+        http_server.add("/page", recover, status=429, headers={"Retry-After": "5"})
+        waits = []
+        monkeypatch.setattr("time.sleep", waits.append)
+        assert fr.fetch_osxexperts(http_server.base + "/page") == "recovered"
+        assert http_server.hits["/page"] == 2
+        assert waits == [5]
 
 
 class TestVersion:
@@ -631,6 +768,30 @@ class TestDetect:
                         "--candidate", str(tmp_path / "candidate.json")])
         assert code == 1
         assert "error: osxexperts.net offers no Apple Silicon ffmpeg, ffprobe" in capsys.readouterr().err
+
+    def test_rate_limit_failure_writes_no_candidate_or_outputs(self, repo, tmp_path, monkeypatch, capsys):
+        _commit(repo, "1.4.1", pin=OFFER_90, tag="v1.4.1")
+        calls, waits = [], []
+
+        def fail(request, timeout):
+            calls.append(request.full_url)
+            raise urllib.error.HTTPError(request.full_url, 429, "Too Many Requests",
+                                         {"Retry-After": "5"}, io.BytesIO())
+
+        monkeypatch.setattr(fr.network, "urlopen", fail)
+        monkeypatch.setattr("time.sleep", waits.append)
+        output, candidate = tmp_path / "github_output", tmp_path / "candidate.json"
+        output.write_text("earlier=1\n", encoding="utf-8")
+        code = fr.main(["detect", "--pin", str(repo / "build_assets" / "ffmpeg.json"),
+                        "--version-file", str(repo / "src" / "__init__.py"),
+                        "--candidate", str(candidate), "--github-output", str(output)])
+        assert code == 1
+        assert calls == [fr.OSXEXPERTS_URL] * 2 and waits == [5]
+        assert not candidate.exists()
+        assert output.read_text(encoding="utf-8") == "earlier=1\n"
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert f"error: {fr.OSXEXPERTS_URL}: HTTP 429" in captured.err
 
     def test_main_reports_a_host_that_accepts_no_connection_with_exit_3(self, repo, tmp_path, monkeypatch, capsys,
                                                                           unreachable_host):

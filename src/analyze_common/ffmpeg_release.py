@@ -99,8 +99,9 @@ _RELEASE_TAG = re.compile(r"v([0-9]+)\.([0-9]+)\.([0-9]+)")
 _RELEASE_VERSION = re.compile(r"([0-9]+)\.([0-9]+)\.([0-9]+)")
 _VERSION_LINE = re.compile(r'^__version__\s*=\s*"([^"]*)"\s*$', re.MULTILINE)
 
-# A release tag of semnil/ffmpeg-macos-build: v<the FFmpeg version it builds>-<build number>.
-_MACOS_TAG = re.compile(r"v(?P<version>[0-9]+\.[0-9]+(?:\.[0-9]+)?)-[1-9][0-9]*")
+# A release tag of semnil/ffmpeg-macos-build: v<the FFmpeg version it builds>-<build number>, the build number being
+# the digits its release workflow accepts.
+_MACOS_TAG = re.compile(r"v(?P<version>[0-9]+\.[0-9]+(?:\.[0-9]+)?)-[0-9]+")
 _MACOS_ZIP = re.compile(
     rf"/{re.escape(MACOS_BUILD_REPO)}/releases/download/(?P<tag>[^/]+)/(?P<tool>ffmpeg|ffprobe)\.zip"
 )

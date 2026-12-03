@@ -84,7 +84,13 @@ class TestParseMacosRelease:
     def test_reads_a_patch_release_as_its_major_minor_series(self):
         assert fr.parse_macos_release(_release("9.0.2", 3)) == _offered("9.0.2", 3)
 
-    @pytest.mark.parametrize("tag", [None, 91, "latest", "9.0-1", "v9-1", "v9.0", "v9.0-0", "v9.0-01", "v9.0.2.1-1",
+    @pytest.mark.parametrize("n", [0, 2, "02", 10])
+    def test_takes_every_build_number_the_release_workflow_accepts(self, n):
+        assert fr.parse_macos_release(_release(n=n)) == _offered(n=n)
+        pin = _pin("9.0", n=n)
+        assert fr.validate_pin(pin) == pin
+
+    @pytest.mark.parametrize("tag", [None, 91, "latest", "9.0-1", "v9-1", "v9.0", "v9.0-", "v9.0-1a", "v9.0.2.1-1",
                                      "v9.0-1-rc1"])
     def test_a_tag_that_is_not_a_version_and_a_build_number_fails(self, tag):
         release = _release()

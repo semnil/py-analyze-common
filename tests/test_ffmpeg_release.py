@@ -955,3 +955,128 @@ class TestDetect:
                         "--candidate", str(tmp_path / "candidate.json")])
         assert code == 1
         assert "error: " in capsys.readouterr().err
+
+
+DIGEST_NOTICES = "c0" * 32
+
+
+def _notices_url(version="9.0", n=1):
+    return f"{REPO_URL}/releases/download/v{version}-{n}/NOTICES.txt"
+
+
+def _with_notices(pin, version="9.0", n=1, digest=DIGEST_NOTICES):
+    pin = json.loads(json.dumps(pin))
+    pin["macos_arm64"]["notices"] = {"url": _notices_url(version, n), "sha256": digest}
+    return pin
+
+
+def _release_with_notices(version="9.0", n=1):
+    release = _release(version, n)
+    tag = release["tag_name"]
+    release["assets"] += [_asset(tag, "NOTICES.txt"), _asset(tag, "NOTICES.txt.sha256")]
+    return release
+
+
+class TestNotices:
+    def test_the_release_offers_its_notices(self):
+        assert fr.parse_macos_release(_release_with_notices()) == {**_offered(), "notices": _notices_url()}
+
+    def test_a_release_without_notices_offers_none(self):
+        assert "notices" not in fr.parse_macos_release(_release())
+
+    def test_notices_somewhere_else_fail(self):
+        release = _release()
+        release["assets"].append({"name": "NOTICES.txt", "browser_download_url": "https://example.com/NOTICES.txt"})
+        with pytest.raises(fr.FfmpegReleaseError, match="has no NOTICES.txt at"):
+            fr.parse_macos_release(release)
+
+    def test_a_pin_with_the_notices_of_its_release_round_trips(self, tmp_path):
+        pin = _with_notices(OFFER_90)
+        path = tmp_path / "ffmpeg.json"
+        path.write_text(fr.dump_pin(pin), encoding="utf-8")
+        assert fr.load_pin(path) == pin
+
+    @pytest.mark.parametrize("notices, message", [
+        ({"url": _notices_url(n=2), "sha256": DIGEST_NOTICES}, "notices.url is not the NOTICES.txt of the release"),
+        ({"url": _url("ffmpeg", "9.0"), "sha256": DIGEST_NOTICES}, "notices.url is not the NOTICES.txt of the release"),
+        ({"url": _notices_url(), "sha256": "C0" * 32}, "notices.sha256 is not 64 lowercase hex digits"),
+        ({"url": _notices_url()}, "notices needs exactly"),
+        ({"url": _notices_url(), "sha256": DIGEST_NOTICES, "extra": 1}, "notices needs exactly"),
+        ("NOTICES.txt", "notices needs exactly"),
+    ])
+    def test_malformed_notices_fail(self, notices, message):
+        pin = json.loads(json.dumps(OFFER_90))
+        pin["macos_arm64"]["notices"] = notices
+        with pytest.raises(fr.FfmpegReleaseError, match=message):
+            fr.validate_pin(pin)
+
+    def test_a_pin_of_the_osxexperts_builds_has_no_notices(self):
+        pin = _osxexperts_pin("9.0", "9")
+        pin["macos_arm64"]["notices"] = {"url": _notices_url(), "sha256": DIGEST_NOTICES}
+        with pytest.raises(fr.FfmpegReleaseError, match="notices.url is not the NOTICES.txt of the release"):
+            fr.validate_pin(pin, released=True)
+
+    def _serve(self, http_server, data, line):
+        http_server.add("/NOTICES.txt", data)
+        http_server.add("/NOTICES.txt.sha256", line)
+        return f"{http_server.base}/NOTICES.txt"
+
+    def test_pins_notices_that_match_the_published_digest(self, http_server):
+        data = b"Copyright (c) 2017 Google Inc.\n"
+        digest = hashlib.sha256(data).hexdigest()
+        url = self._serve(http_server, data, f"{digest}  NOTICES.txt\n".encode())
+        assert fr.fetch_macos_notices(url) == {"url": url, "sha256": digest}
+        assert fr.fetch_macos_notices_text({"url": url, "sha256": digest}) == data
+
+    def test_notices_that_differ_from_the_published_digest_fail(self, http_server):
+        url = self._serve(http_server, b"changed", f"{'0' * 64}  NOTICES.txt\n".encode())
+        with pytest.raises(fr.FfmpegReleaseError, match="NOTICES.txt: SHA256 [0-9a-f]{64}, published 0{64}"):
+            fr.fetch_macos_notices(url)
+
+    def test_a_digest_file_for_another_name_fails_before_the_download(self, http_server):
+        url = self._serve(http_server, b"x", f"{'0' * 64}  ffmpeg.zip\n".encode())
+        with pytest.raises(fr.FfmpegReleaseError, match="is not one SHA256 line for NOTICES.txt"):
+            fr.fetch_macos_notices(url)
+        assert http_server.hits.get("/NOTICES.txt") is None
+
+    def test_the_build_refuses_notices_that_changed(self, http_server):
+        url = self._serve(http_server, b"changed", b"")
+        with pytest.raises(fr.FfmpegReleaseError, match="expected 0{64}"):
+            fr.fetch_macos_notices_text({"url": url, "sha256": "0" * 64})
+
+
+class TestDetectNotices:
+    def _run(self, repo, tmp_path, offered, fetched):
+        candidate = tmp_path / "candidate.json"
+        result = fr.detect(
+            repo / "build_assets" / "ffmpeg.json", repo / "src" / "__init__.py", candidate,
+            fetch_macos=lambda token: offered,
+            fetch_btbn=lambda token: _btbn("ffmpeg-n9.0-latest-win64-gpl-9.0.zip"),
+            fetch_build=lambda url, tool: fetched.append((tool, url)) or {"url": url, "sha256": DIGESTS[tool]},
+            fetch_notices=lambda url: fetched.append(("notices", url)) or {"url": url, "sha256": DIGEST_NOTICES},
+        )
+        return result, candidate
+
+    def test_a_new_release_with_notices_pins_them(self, repo, tmp_path):
+        _commit(repo, "1.4.1", pin=OFFER_90, tag="v1.4.1")
+        fetched = []
+        result, candidate = self._run(repo, tmp_path, _release_with_notices(n=2), fetched)
+        assert (result["pin_update"], result["bump"]) == ("true", "true")
+        assert fr.load_pin(candidate) == _with_notices(_pin("9.0", "9.0", DIGEST_FFMPEG, DIGEST_FFPROBE, n=2), n=2)
+        assert fetched == [("ffmpeg", _url("ffmpeg", "9.0", 2)), ("ffprobe", _url("ffprobe", "9.0", 2)),
+                           ("notices", _notices_url(n=2))]
+
+    def test_notices_added_to_the_pinned_release_are_an_update(self, repo, tmp_path):
+        _commit(repo, "1.4.1", pin=OFFER_90, tag="v1.4.1")
+        fetched = []
+        result, candidate = self._run(repo, tmp_path, _release_with_notices(), fetched)
+        assert result["pin_update"] == "true"
+        assert fr.load_pin(candidate) == _with_notices(OFFER_90)
+
+    def test_a_pin_with_the_release_notices_is_unchanged(self, repo, tmp_path):
+        _commit(repo, "1.4.1", pin=_with_notices(OFFER_90), tag="v1.4.1")
+        fetched = []
+        result, candidate = self._run(repo, tmp_path, _release_with_notices(), fetched)
+        assert (result["pin_update"], result["bump"]) == ("false", "false")
+        assert not candidate.exists()
+        assert fetched == []

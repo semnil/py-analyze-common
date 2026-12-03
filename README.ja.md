@@ -30,7 +30,7 @@ analyze-loudness / analyze-spectrum (以下 consumer) で共有するユーテ�
 - `network.py` — 接続に失敗したとき、試した全てのアドレスとそれぞれのエラーを示す HTTPS の取得 (`urlopen()`、`HTTPSHandler`、接続できなかったときの `ConnectError`)。`ffmpeg_release.py`、`update.py`、`build.py` はこれを通して取得する
 - `build.py` — consumer のビルド: 同梱する素材 (deno、ffmpeg / ffprobe、uPlot) の取得、uPlot と `checksums.json` の照合、PyInstaller、Inno Setup のインストーラーとディスクイメージ (DMG)。consumer の `build.py` は自分の名前 (`App`) を `main()` に渡す
 - `icons.py` — consumer の `build_assets/icon_draft.svg` から `icon.ico`、`icon.png`、`icon.iconset/` を作る (`python -m analyze_common.icons build_assets`。resvg-py と Pillow が必要)
-- `testing/` — consumer が自分のリポジトリに対して走らせるテスト: `release.yaml` と `requirements/*.txt` (`release_workflow`)、`THIRD_PARTY_LICENSES.txt` が書く OS ごとの ffmpeg のライセンスと、そこが挙げるライセンスの全文とその同梱 (`third_party_licenses`)、yt-dlp に対する yt-dlp-ejs (`yt_dlp_ejs`)、canvas の文字のフォントファミリー (`chart_font`)。consumer の `tests/conftest.py` が `testing.configure()` を呼ぶ
+- `testing/` — consumer が自分のリポジトリに対して走らせるテスト: `release.yaml` と `requirements/*.txt` (`release_workflow`)、`THIRD_PARTY_LICENSES.txt` が書く OS ごとの ffmpeg のライセンスと、そこが挙げるライセンスの全文とその同梱、macOS のビルドのライブラリーの通知の同梱 (`third_party_licenses`)、yt-dlp に対する yt-dlp-ejs (`yt_dlp_ejs`)、canvas の文字のフォントファミリー (`chart_font`)。consumer の `tests/conftest.py` が `testing.configure()` を呼ぶ
 - `web/__init__.py` — `web/` のファイルのパス (`WEB_DIR`、`COMMON_CSS`、`SETTINGS_JS`、`UPDATE_JS`、`I18N_JS`、`BOOT_JS`、`UI_JS`)
 - `web/common.css` — 両 GUI 共通の CSS 変数と部品のスタイル。パスは `COMMON_CSS`
 - `web/settings.js` — 両 GUI 共通の、保存したテーマと言語の受け取りと保存 (`window.analyzeSettings`)。パスは `SETTINGS_JS`

@@ -8,6 +8,8 @@ Each app keeps a pin file, ``build_assets/ffmpeg.json``::
         "ffmpeg": {"url": "https://github.com/semnil/ffmpeg-macos-build/releases/download/v9.1-1/ffmpeg.zip",
                    "sha256": "..."},
         "ffprobe": {"url": "https://github.com/semnil/ffmpeg-macos-build/releases/download/v9.1-1/ffprobe.zip",
+                    "sha256": "..."},
+        "notices": {"url": "https://github.com/semnil/ffmpeg-macos-build/releases/download/v9.1-1/NOTICES.txt",
                     "sha256": "..."}
       },
       "windows_x64": {"series": "9.0"}
@@ -18,7 +20,12 @@ the pin names (tag ``v{FFmpeg version}-{build number}``), of the series
 ``macos_arm64.series``.  Each ``sha256`` is the digest of the binary inside the
 zip: the builds are not reproducible, so the pin holds the digest of the
 published binary (the release publishes the digest of each zip as
-``{zip}.sha256``, which ``detect`` checks the download against).  A pin a
+``{zip}.sha256``, which ``detect`` checks the download against).
+``notices`` is the release's ``NOTICES.txt``, the copyright notices and
+licences of the libopus and dav1d code in the binaries, with its own digest
+(the release publishes ``NOTICES.txt.sha256``); the build bundles it as
+``MACOS_NOTICES``.  It is optional: the releases before ``NOTICES.txt`` have
+none, and ``detect`` adds it when the release has it.  A pin a
 release tag holds may name the osxexperts.net builds the apps bundled before;
 only ``released_pin()`` reads those.  Windows bundles the build of the series
 ``windows_x64.series`` in the floating ``latest`` release of BtbN/FFmpeg-Builds
@@ -75,6 +82,10 @@ MACOS_BUILD_REPO = "semnil/ffmpeg-macos-build"
 MACOS_BUILD_URL = f"https://github.com/{MACOS_BUILD_REPO}"
 MACOS_LATEST_URL = f"https://api.github.com/repos/{MACOS_BUILD_REPO}/releases/latest"
 OSXEXPERTS_HOST = "www.osxexperts.net"
+# The release asset with the notices of the libraries in the macOS binaries, and the name the build gives its copy in
+# build_assets/bin/ (the spec bundles it next to THIRD_PARTY_LICENSES.txt).
+NOTICES_ASSET = "NOTICES.txt"
+MACOS_NOTICES = "ffmpeg-NOTICES.txt"
 BTBN_LATEST_URL = "https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases/tags/latest"
 TOOLS = ("ffmpeg", "ffprobe")
 WINDOWS_LICENSES = ("gpl",)
@@ -115,7 +126,12 @@ class FfmpegReleaseError(Exception):
 
 def _macos_zip(tag: str, tool: str) -> str:
     """The URL of ``tool``'s zip in the semnil/ffmpeg-macos-build release ``tag``."""
-    return f"{MACOS_BUILD_URL}/releases/download/{tag}/{tool}.zip"
+    return _macos_asset(tag, f"{tool}.zip")
+
+
+def _macos_asset(tag: str, name: str) -> str:
+    """The URL of the asset ``name`` of the semnil/ffmpeg-macos-build release ``tag``."""
+    return f"{MACOS_BUILD_URL}/releases/download/{tag}/{name}"
 
 
 def _macos_series(url: str, tool: str, released: bool) -> str | None:
@@ -140,8 +156,8 @@ def _validate_series(value, where: str) -> str:
 
 def _validate_macos(macos, released: bool = False) -> dict:
     keys = ("series", *TOOLS)
-    if not isinstance(macos, dict) or set(macos) != set(keys):
-        raise FfmpegReleaseError(f"the pin's \"macos_arm64\" needs exactly {', '.join(keys)}")
+    if not isinstance(macos, dict) or not set(keys) <= set(macos) or not set(macos) <= {*keys, "notices"}:
+        raise FfmpegReleaseError(f"the pin's \"macos_arm64\" needs exactly {', '.join(keys)}, and may have notices")
     series = set()
     _validate_series(macos["series"], "macos_arm64.series")
     for tool in TOOLS:
@@ -157,6 +173,15 @@ def _validate_macos(macos, released: bool = False) -> dict:
     if series != {None} and (len(tags) != 1 or series != {macos["series"]}):
         raise FfmpegReleaseError(f"the pin's macos_arm64 needs ffmpeg and ffprobe of one {MACOS_BUILD_REPO} release "
                                  f"of the series {macos['series']}")
+    if "notices" in macos:
+        notices = macos["notices"]
+        if not isinstance(notices, dict) or set(notices) != {"url", "sha256"}:
+            raise FfmpegReleaseError("the pin's macos_arm64.notices needs exactly \"url\" and \"sha256\"")
+        if series == {None} or notices["url"] != _macos_asset(tags.pop(), NOTICES_ASSET):
+            raise FfmpegReleaseError(f"the pin's macos_arm64.notices.url is not the {NOTICES_ASSET} of the release of "
+                                     f"its ffmpeg and ffprobe")
+        if not isinstance(notices["sha256"], str) or not _SHA256.fullmatch(notices["sha256"]):
+            raise FfmpegReleaseError("the pin's macos_arm64.notices.sha256 is not 64 lowercase hex digits")
     return macos
 
 
@@ -199,7 +224,7 @@ def dump_pin(pin: dict) -> str:
 
 def parse_macos_release(release) -> dict:
     """The builds the semnil/ffmpeg-macos-build release ``release`` (the GitHub API's release object) offers:
-    ``{"series", "ffmpeg": url, "ffprobe": url}``."""
+    ``{"series", "ffmpeg": url, "ffprobe": url}``, with ``"notices": url`` when the release has NOTICES.txt."""
     if not isinstance(release, dict):
         raise FfmpegReleaseError(f"the {MACOS_BUILD_REPO} release is not a JSON object")
     tag = release.get("tag_name")
@@ -218,6 +243,13 @@ def parse_macos_release(release) -> dict:
         if urls != [url]:
             raise FfmpegReleaseError(f"the {MACOS_BUILD_REPO} release {tag} has no {tool}.zip at {url}")
         offered[tool] = url
+    urls = [asset.get("browser_download_url") for asset in assets
+            if isinstance(asset, dict) and asset.get("name") == NOTICES_ASSET]
+    if urls:
+        url = _macos_asset(tag, NOTICES_ASSET)
+        if urls != [url]:
+            raise FfmpegReleaseError(f"the {MACOS_BUILD_REPO} release {tag} has no {NOTICES_ASSET} at {url}")
+        offered["notices"] = url
     return offered
 
 
@@ -341,11 +373,35 @@ def fetch_macos_binary(entry: dict, tool: str) -> bytes:
 
 def fetch_zip_digest(url: str, tool: str) -> str:
     """The SHA256 the release publishes for the zip ``url``, from ``url + ".sha256"``."""
+    return fetch_published_digest(url, f"{tool}.zip")
+
+
+def fetch_published_digest(url: str, name: str) -> str:
+    """The SHA256 the release publishes for its asset ``name`` at ``url``, from ``url + ".sha256"``."""
     text = _read(url + ".sha256", _PAGE_TIMEOUT).decode("utf-8", "replace")
     match = _ZIP_DIGEST.fullmatch(text)
-    if match is None or match["name"] != f"{tool}.zip":
-        raise FfmpegReleaseError(f"{url}.sha256 is not one SHA256 line for {tool}.zip: {text[:200]!r}")
+    if match is None or match["name"] != name:
+        raise FfmpegReleaseError(f"{url}.sha256 is not one SHA256 line for {name}: {text[:200]!r}")
     return match["digest"].lower()
+
+
+def fetch_macos_notices(url: str) -> dict:
+    """The pin entry of the release's NOTICES.txt ``url``: ``{"url", "sha256"}``, after the file is checked against
+    the digest the release publishes for it."""
+    expected = fetch_published_digest(url, NOTICES_ASSET)
+    actual = hashlib.sha256(_read(url, _DOWNLOAD_TIMEOUT)).hexdigest()
+    if actual != expected:
+        raise FfmpegReleaseError(f"{url}: SHA256 {actual}, published {expected}")
+    return {"url": url, "sha256": expected}
+
+
+def fetch_macos_notices_text(entry: dict) -> bytes:
+    """Download ``entry["url"]``, checked against ``entry["sha256"]``."""
+    data = _read(entry["url"], _DOWNLOAD_TIMEOUT)
+    actual = hashlib.sha256(data).hexdigest()
+    if actual != entry["sha256"]:
+        raise FfmpegReleaseError(f"{entry['url']}: SHA256 {actual}, expected {entry['sha256']}")
+    return data
 
 
 def fetch_macos_build(url: str, tool: str) -> dict:
@@ -458,10 +514,11 @@ def plan(pin: dict, offer: dict, version: str, released_tag: str | None, release
 
 
 def detect(pin_path, version_file, candidate_path, *, token=None,
-           fetch_macos=None, fetch_btbn=None, fetch_build=None) -> dict:
+           fetch_macos=None, fetch_btbn=None, fetch_build=None, fetch_notices=None) -> dict:
     fetch_macos = fetch_macos or fetch_macos_release
     fetch_btbn = fetch_btbn or fetch_btbn_latest
     fetch_build = fetch_build or fetch_macos_build
+    fetch_notices = fetch_notices or fetch_macos_notices
     pin = load_pin(pin_path)
     version = read_version(version_file)
     offered = parse_macos_release(fetch_macos(token))
@@ -475,11 +532,15 @@ def detect(pin_path, version_file, candidate_path, *, token=None,
     released_tag = latest_release_tag(repo)
     baseline = released_pin(repo, released_tag, pin_path) if released_tag else None
     macos = pin["macos_arm64"]
-    if macos["series"] != series or any(macos[tool]["url"] != offered[tool] for tool in TOOLS):
+    if (macos["series"] != series or any(macos[tool]["url"] != offered[tool] for tool in TOOLS)
+            or macos.get("notices", {}).get("url") != offered.get("notices")):
         macos = {"series": series}
         for tool in TOOLS:
             macos[tool] = fetch_build(offered[tool], tool)
             print(f"{offered[tool]}: the zip matches its published SHA256", file=sys.stderr)
+        if "notices" in offered:
+            macos["notices"] = fetch_notices(offered["notices"])
+            print(f"{offered['notices']}: the file matches its published SHA256", file=sys.stderr)
     offer = {"macos_arm64": macos, "windows_x64": {"series": windows}}
     result = plan(pin, offer, version, released_tag, baseline)
     result["release_sha"] = pending_release(repo, version_file, version)

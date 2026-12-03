@@ -5,17 +5,23 @@ Each app keeps a pin file, ``build_assets/ffmpeg.json``::
     {
       "macos_arm64": {
         "series": "9.1",
-        "ffmpeg": {"url": "https://www.osxexperts.net/ffmpeg91arm.zip", "sha256": "..."},
-        "ffprobe": {"url": "https://www.osxexperts.net/ffprobe91arm.zip", "sha256": "..."}
+        "ffmpeg": {"url": "https://github.com/semnil/ffmpeg-macos-build/releases/download/v9.1-1/ffmpeg.zip",
+                   "sha256": "..."},
+        "ffprobe": {"url": "https://github.com/semnil/ffmpeg-macos-build/releases/download/v9.1-1/ffprobe.zip",
+                    "sha256": "..."}
       },
       "windows_x64": {"series": "9.0"}
     }
 
-macOS bundles the osxexperts.net Apple Silicon builds the pin names, of the
-series ``macos_arm64.series``.  Each ``sha256`` is the digest of the binary
-inside the zip, the value the osxexperts.net page prints next to the
-download.  Windows bundles the build of the series ``windows_x64.series`` in
-the floating ``latest`` release of BtbN/FFmpeg-Builds
+macOS bundles the Apple Silicon builds of a release of semnil/ffmpeg-macos-build
+the pin names (tag ``v{FFmpeg version}-{build number}``), of the series
+``macos_arm64.series``.  Each ``sha256`` is the digest of the binary inside the
+zip: the builds are not reproducible, so the pin holds the digest of the
+published binary (the release publishes the digest of each zip as
+``{zip}.sha256``, which ``detect`` checks the download against).  A pin a
+release tag holds may name the osxexperts.net builds the apps bundled before;
+only ``released_pin()`` reads those.  Windows bundles the build of the series
+``windows_x64.series`` in the floating ``latest`` release of BtbN/FFmpeg-Builds
 (``ffmpeg-n{series}-latest-win64-gpl-{series}.zip``), which has no pinned
 digest.  A pin of the earlier form, one top-level ``series`` for both OSes
 (``{"series", "macos_arm64": {"ffmpeg", "ffprobe"}}``), is read as that series
@@ -24,18 +30,19 @@ on both; a pin is always written in the form above.
     python -m analyze_common.ffmpeg_release detect --pin PIN --version-file FILE \\
         --candidate OUT.json [--github-output FILE]
 
-``detect`` compares the pin with the osxexperts.net page and BtbN's ``latest``
-release.  macOS takes the page's builds.  Windows takes the page's series when
-``latest`` has it, and otherwise the newest series ``latest`` has from the
-pin's Windows series up to the page's.  When that differs from the pin, it downloads the
-macOS zips (when the macOS builds changed), checks each binary against the
-page's digest and writes the new pin to ``--candidate``.  It then decides
-whether the app takes
-a patch release: when ``__version__`` equals the latest ``vX.Y.Z`` tag and
-either the pin changes now or the pin already differs from the one that tag
-released (``released_pin()``: the pin file at the tag, or, for a tag without
-it, the pin file as the first commit after the tag added it).  When
-``__version__`` has no ``v{version}`` tag, ``release_sha`` names the
+``detect`` compares the pin with the latest release of
+semnil/ffmpeg-macos-build and BtbN's ``latest`` release (both through the
+GitHub API).  macOS takes the builds of that latest release.  Windows takes
+its series when BtbN's ``latest`` has it, and otherwise the newest series
+``latest`` has from the pin's Windows series up to it.  When the macOS builds
+differ from the pin, it downloads each zip, checks it against the digest the
+release publishes and pins the digest of the binary inside; when the pin
+changes, it writes the new pin to ``--candidate``.  It then decides whether
+the app takes a patch release: when ``__version__`` equals the latest
+``vX.Y.Z`` tag and either the pin changes now or the pin already differs from
+the one that tag released (``released_pin()``: the pin file at the tag, or,
+for a tag without it, the pin file as the first commit after the tag added
+it).  When ``__version__`` has no ``v{version}`` tag, ``release_sha`` names the
 first-parent commit that set it (``pending_release()``), so a bump that
 never got its tag can be released.  It prints ``pin_update``, ``bump``,
 ``series`` (macOS), ``windows_series``, ``version``, ``next_version`` and
@@ -64,7 +71,9 @@ from urllib.parse import urlsplit
 
 from analyze_common import network
 
-OSXEXPERTS_URL = "https://www.osxexperts.net/"
+MACOS_BUILD_REPO = "semnil/ffmpeg-macos-build"
+MACOS_BUILD_URL = f"https://github.com/{MACOS_BUILD_REPO}"
+MACOS_LATEST_URL = f"https://api.github.com/repos/{MACOS_BUILD_REPO}/releases/latest"
 OSXEXPERTS_HOST = "www.osxexperts.net"
 BTBN_LATEST_URL = "https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases/tags/latest"
 TOOLS = ("ffmpeg", "ffprobe")
@@ -90,24 +99,36 @@ _RELEASE_TAG = re.compile(r"v([0-9]+)\.([0-9]+)\.([0-9]+)")
 _RELEASE_VERSION = re.compile(r"([0-9]+)\.([0-9]+)\.([0-9]+)")
 _VERSION_LINE = re.compile(r'^__version__\s*=\s*"([^"]*)"\s*$', re.MULTILINE)
 
-# One Apple Silicon download button and the page text up to the next download button.
-_OSXEXPERTS_ENTRY = re.compile(
-    r'<a\s[^>]*?href="(?P<url>[^"]+)"[^>]*>\s*Download\s+(?P<tool>\w+)\s+(?P<version>[0-9][0-9.]*)'
-    r'\s+\(Apple Silicon\)\s*</a>(?P<tail>.*?)(?=<a\s[^>]*>\s*Download\s|\Z)',
-    re.IGNORECASE | re.DOTALL,
+# A release tag of semnil/ffmpeg-macos-build: v<the FFmpeg version it builds>-<build number>.
+_MACOS_TAG = re.compile(r"v(?P<version>[0-9]+\.[0-9]+(?:\.[0-9]+)?)-[1-9][0-9]*")
+_MACOS_ZIP = re.compile(
+    rf"/{re.escape(MACOS_BUILD_REPO)}/releases/download/(?P<tag>[^/]+)/(?P<tool>ffmpeg|ffprobe)\.zip"
 )
-_PAGE_DIGEST = re.compile(r"SHA256 checksum of \w+ file\s*:\s*([0-9a-fA-F]{64})", re.IGNORECASE)
+# A sha256sum line: the digest, then the file name, optionally marked binary with "*".
+_ZIP_DIGEST = re.compile(r"(?P<digest>[0-9a-fA-F]{64})[ \t]+\*?(?P<name>[^\s/]+)[ \t]*\r?\n?")
 
 
 class FfmpegReleaseError(Exception):
     """The page, the pin or a download is not what this module expects."""
 
 
-def _osxexperts_url(url: str) -> str:
+def _macos_zip(tag: str, tool: str) -> str:
+    """The URL of ``tool``'s zip in the semnil/ffmpeg-macos-build release ``tag``."""
+    return f"{MACOS_BUILD_URL}/releases/download/{tag}/{tool}.zip"
+
+
+def _macos_series(url: str, tool: str, released: bool) -> str | None:
+    """The series of the semnil/ffmpeg-macos-build release whose ``tool`` zip ``url`` is, or None for the
+    osxexperts.net zip a released pin (``released``) may name; FfmpegReleaseError for anything else."""
     parts = urlsplit(url)
-    if parts.scheme != "https" or parts.hostname != OSXEXPERTS_HOST or not parts.path.endswith(".zip"):
-        raise FfmpegReleaseError(f"{url} is not an https://{OSXEXPERTS_HOST}/ zip")
-    return url
+    if parts.scheme == "https" and parts.netloc == "github.com" and not (parts.query or parts.fragment):
+        match = _MACOS_ZIP.fullmatch(parts.path)
+        tag = _MACOS_TAG.fullmatch(match["tag"]) if match is not None and match["tool"] == tool else None
+        if tag is not None:
+            return ".".join(tag["version"].split(".")[:2])
+    if released and parts.scheme == "https" and parts.hostname == OSXEXPERTS_HOST and parts.path.endswith(".zip"):
+        return None
+    raise FfmpegReleaseError(f"{url} is not the {tool}.zip of a {MACOS_BUILD_REPO} release")
 
 
 def _validate_series(value, where: str) -> str:
@@ -116,10 +137,11 @@ def _validate_series(value, where: str) -> str:
     return value
 
 
-def _validate_macos(macos) -> dict:
+def _validate_macos(macos, released: bool = False) -> dict:
     keys = ("series", *TOOLS)
     if not isinstance(macos, dict) or set(macos) != set(keys):
         raise FfmpegReleaseError(f"the pin's \"macos_arm64\" needs exactly {', '.join(keys)}")
+    series = set()
     _validate_series(macos["series"], "macos_arm64.series")
     for tool in TOOLS:
         entry = macos[tool]
@@ -127,15 +149,20 @@ def _validate_macos(macos) -> dict:
             raise FfmpegReleaseError(f"the pin's macos_arm64.{tool} needs exactly \"url\" and \"sha256\"")
         if not isinstance(entry["url"], str):
             raise FfmpegReleaseError(f"the pin's macos_arm64.{tool}.url is not a string")
-        _osxexperts_url(entry["url"])
+        series.add(_macos_series(entry["url"], tool, released))
         if not isinstance(entry["sha256"], str) or not _SHA256.fullmatch(entry["sha256"]):
             raise FfmpegReleaseError(f"the pin's macos_arm64.{tool}.sha256 is not 64 lowercase hex digits")
+    tags = {urlsplit(macos[tool]["url"]).path.rsplit("/", 2)[-2] for tool in TOOLS}
+    if series != {None} and (len(tags) != 1 or series != {macos["series"]}):
+        raise FfmpegReleaseError(f"the pin's macos_arm64 needs ffmpeg and ffprobe of one {MACOS_BUILD_REPO} release "
+                                 f"of the series {macos['series']}")
     return macos
 
 
-def validate_pin(pin) -> dict:
+def validate_pin(pin, released: bool = False) -> dict:
     """``pin`` in the current form (a pin of the earlier form converted), or FfmpegReleaseError naming what is
-    malformed."""
+    malformed.  The macOS URLs name the zips of one semnil/ffmpeg-macos-build release; with ``released``, the pin of
+    a release tag, they may also name the osxexperts.net zips the apps bundled before."""
     if not isinstance(pin, dict):
         raise FfmpegReleaseError("the pin is not a JSON object")
     if "series" in pin:
@@ -148,7 +175,7 @@ def validate_pin(pin) -> dict:
         pin = {"macos_arm64": {"series": series, **macos}, "windows_x64": {"series": series}}
     if set(pin) != {"macos_arm64", "windows_x64"}:
         raise FfmpegReleaseError("the pin needs exactly \"macos_arm64\" and \"windows_x64\"")
-    _validate_macos(pin["macos_arm64"])
+    _validate_macos(pin["macos_arm64"], released)
     windows = pin["windows_x64"]
     if not isinstance(windows, dict) or set(windows) != {"series"}:
         raise FfmpegReleaseError("the pin's \"windows_x64\" needs exactly \"series\"")
@@ -168,32 +195,28 @@ def dump_pin(pin: dict) -> str:
     return json.dumps(validate_pin(pin), indent=2) + "\n"
 
 
-def parse_osxexperts(html: str) -> dict:
-    """The Apple Silicon ffmpeg / ffprobe the osxexperts.net page offers, as the pin's ``macos_arm64``."""
-    found = {}
-    for match in _OSXEXPERTS_ENTRY.finditer(html):
-        tool = match.group("tool").lower()
-        if tool not in TOOLS:
-            continue
-        if tool in found:
-            raise FfmpegReleaseError(f"osxexperts.net offers more than one Apple Silicon {tool}")
-        digest = _PAGE_DIGEST.search(match.group("tail"))
-        if digest is None:
-            raise FfmpegReleaseError(f"osxexperts.net prints no SHA256 for the Apple Silicon {tool}")
-        found[tool] = (match.group("version"), {
-            "url": _osxexperts_url(match.group("url")),
-            "sha256": digest.group(1).lower(),
-        })
-    missing = [tool for tool in TOOLS if tool not in found]
-    if missing:
-        raise FfmpegReleaseError(f"osxexperts.net offers no Apple Silicon {', '.join(missing)}")
-    versions = sorted({found[tool][0] for tool in TOOLS})
-    if len(versions) != 1:
-        raise FfmpegReleaseError(f"osxexperts.net offers different versions of the tools: {', '.join(versions)}")
-    if not (_SERIES.fullmatch(versions[0]) or _RELEASE_VERSION.fullmatch(versions[0])):
-        raise FfmpegReleaseError(f"osxexperts.net names version {versions[0]}, not MAJOR.MINOR or MAJOR.MINOR.PATCH")
-    series = ".".join(versions[0].split(".")[:2])
-    return _validate_macos({"series": series, **{tool: found[tool][1] for tool in TOOLS}})
+def parse_macos_release(release) -> dict:
+    """The builds the semnil/ffmpeg-macos-build release ``release`` (the GitHub API's release object) offers:
+    ``{"series", "ffmpeg": url, "ffprobe": url}``."""
+    if not isinstance(release, dict):
+        raise FfmpegReleaseError(f"the {MACOS_BUILD_REPO} release is not a JSON object")
+    tag = release.get("tag_name")
+    match = _MACOS_TAG.fullmatch(tag) if isinstance(tag, str) else None
+    if match is None:
+        raise FfmpegReleaseError(f"the {MACOS_BUILD_REPO} release tag {tag!r} is not v<FFmpeg version>-<build number>")
+    if release.get("draft") is not False or release.get("prerelease") is not False:
+        raise FfmpegReleaseError(f"the {MACOS_BUILD_REPO} release {tag} is a draft or a prerelease")
+    assets = release.get("assets")
+    assets = assets if isinstance(assets, list) else []
+    offered = {"series": ".".join(match["version"].split(".")[:2])}
+    for tool in TOOLS:
+        urls = [asset.get("browser_download_url") for asset in assets
+                if isinstance(asset, dict) and asset.get("name") == f"{tool}.zip"]
+        url = _macos_zip(tag, tool)
+        if urls != [url]:
+            raise FfmpegReleaseError(f"the {MACOS_BUILD_REPO} release {tag} has no {tool}.zip at {url}")
+        offered[tool] = url
+    return offered
 
 
 def _btbn_build(release: dict, series: str) -> dict | None:
@@ -288,8 +311,8 @@ def _read(url: str, timeout: int, token: str | None = None) -> bytes:
             time.sleep(delay)
 
 
-def fetch_osxexperts(url: str = OSXEXPERTS_URL) -> str:
-    return _read(url, _PAGE_TIMEOUT).decode("utf-8", "replace")
+def fetch_macos_release(token: str | None = None, url: str = MACOS_LATEST_URL) -> dict:
+    return json.loads(_read(url, _PAGE_TIMEOUT, token))
 
 
 def fetch_btbn_latest(token: str | None = None, url: str = BTBN_LATEST_URL) -> dict:
@@ -312,6 +335,27 @@ def fetch_macos_binary(entry: dict, tool: str) -> bytes:
     if actual != entry["sha256"]:
         raise FfmpegReleaseError(f"{tool} from {entry['url']}: SHA256 {actual}, expected {entry['sha256']}")
     return binary
+
+
+def fetch_zip_digest(url: str, tool: str) -> str:
+    """The SHA256 the release publishes for the zip ``url``, from ``url + ".sha256"``."""
+    text = _read(url + ".sha256", _PAGE_TIMEOUT).decode("utf-8", "replace")
+    match = _ZIP_DIGEST.fullmatch(text)
+    if match is None or match["name"] != f"{tool}.zip":
+        raise FfmpegReleaseError(f"{url}.sha256 is not one SHA256 line for {tool}.zip: {text[:200]!r}")
+    return match["digest"].lower()
+
+
+def fetch_macos_build(url: str, tool: str) -> dict:
+    """The pin entry of the zip ``url``: ``{"url", "sha256"}`` with the digest of ``tool`` inside it, after the zip
+    is checked against the digest the release publishes for it.  The download sends no token: the zip redirects to
+    another host."""
+    expected = fetch_zip_digest(url, tool)
+    data = _read(url, _DOWNLOAD_TIMEOUT)
+    actual = hashlib.sha256(data).hexdigest()
+    if actual != expected:
+        raise FfmpegReleaseError(f"{url}: SHA256 {actual}, published {expected}")
+    return {"url": url, "sha256": hashlib.sha256(extract_binary(data, tool)).hexdigest()}
 
 
 def read_version(path) -> str:
@@ -358,7 +402,7 @@ def pin_at(repo, ref: str, path) -> dict | None:
     if not _git(top, "ls-tree", "--name-only", ref, "--", relative).strip():
         return None
     try:
-        return validate_pin(json.loads(_git(top, "show", f"{ref}:{relative}")))
+        return validate_pin(json.loads(_git(top, "show", f"{ref}:{relative}")), released=True)
     except ValueError as e:
         raise FfmpegReleaseError(f"the pin at {ref} is not JSON: {e}") from e
 
@@ -412,30 +456,33 @@ def plan(pin: dict, offer: dict, version: str, released_tag: str | None, release
 
 
 def detect(pin_path, version_file, candidate_path, *, token=None,
-           fetch_page=None, fetch_btbn=None, fetch_binary=None) -> dict:
-    fetch_page = fetch_page or fetch_osxexperts
+           fetch_macos=None, fetch_btbn=None, fetch_build=None) -> dict:
+    fetch_macos = fetch_macos or fetch_macos_release
     fetch_btbn = fetch_btbn or fetch_btbn_latest
-    fetch_binary = fetch_binary or fetch_macos_binary
+    fetch_build = fetch_build or fetch_macos_build
     pin = load_pin(pin_path)
     version = read_version(version_file)
-    macos = parse_osxexperts(fetch_page())
+    offered = parse_macos_release(fetch_macos(token))
+    series = offered["series"]
     release = fetch_btbn(token)
-    windows = windows_series(release, macos["series"], pin["windows_x64"]["series"])
-    if windows != macos["series"]:
+    windows = windows_series(release, series, pin["windows_x64"]["series"])
+    if windows != series:
         print(f"BtbN/FFmpeg-Builds latest has no win64 {'/'.join(WINDOWS_LICENSES)} build of the "
-              f"{macos['series']} series; Windows bundles {windows}", file=sys.stderr)
-    offer = {"macos_arm64": macos, "windows_x64": {"series": windows}}
+              f"{series} series; Windows bundles {windows}", file=sys.stderr)
     repo = Path(pin_path).resolve().parent
     released_tag = latest_release_tag(repo)
     baseline = released_pin(repo, released_tag, pin_path) if released_tag else None
+    macos = pin["macos_arm64"]
+    if macos["series"] != series or any(macos[tool]["url"] != offered[tool] for tool in TOOLS):
+        macos = {"series": series}
+        for tool in TOOLS:
+            macos[tool] = fetch_build(offered[tool], tool)
+            print(f"{offered[tool]}: the zip matches its published SHA256", file=sys.stderr)
+    offer = {"macos_arm64": macos, "windows_x64": {"series": windows}}
     result = plan(pin, offer, version, released_tag, baseline)
     result["release_sha"] = pending_release(repo, version_file, version)
     if result["pin_update"] == "true":
         print(f"BtbN/FFmpeg-Builds latest: {btbn_asset(release, windows)['name']}", file=sys.stderr)
-        if macos != pin["macos_arm64"]:
-            for tool in TOOLS:
-                fetch_binary(macos[tool], tool)
-                print(f"osxexperts.net {tool} {macos['series']}: SHA256 matches the page", file=sys.stderr)
         Path(candidate_path).write_text(dump_pin(offer), encoding="utf-8")
     return result
 
@@ -443,7 +490,7 @@ def detect(pin_path, version_file, candidate_path, *, token=None,
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m analyze_common.ffmpeg_release")
     commands = parser.add_subparsers(dest="command", required=True)
-    detect_parser = commands.add_parser("detect", help="compare the pin with osxexperts.net")
+    detect_parser = commands.add_parser("detect", help="compare the pin with semnil/ffmpeg-macos-build and BtbN")
     detect_parser.add_argument("--pin", required=True, type=Path)
     detect_parser.add_argument("--version-file", required=True, type=Path)
     detect_parser.add_argument("--candidate", required=True, type=Path)

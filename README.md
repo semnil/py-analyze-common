@@ -23,14 +23,14 @@ Paths are relative to `src/analyze_common/`, except `installer/auto_update.iss`,
 - `ui_settings.py` — the theme and language settings (`UiSettings`): value validation, the pywebview window's background color, and the script that hands the stored values to the page. `show_window_color_until_paint()` shows the window's background color on macOS until the page paints
 - `ed25519.py` — Ed25519 signature verification (RFC 8032, pure Python, verification only)
 - `update_manifest.py` — a command-line interface (CLI) that creates and signs `latest.json` in continuous integration (CI) (`python -m analyze_common.update_manifest sign | public-key`). Signing uses `openssl pkeyutl -rawin`
-- `ffmpeg_release.py` — reading and writing the pin of the bundled ffmpeg / ffprobe (the consumer's `build_assets/ffmpeg.json`), downloading from osxexperts.net (macOS) and BtbN/FFmpeg-Builds (Windows) and checking the SHA256, and detecting new builds (`python -m analyze_common.ffmpeg_release detect`)
+- `ffmpeg_release.py` — reading and writing the pin of the bundled ffmpeg / ffprobe (the consumer's `build_assets/ffmpeg.json`), downloading from the releases of semnil/ffmpeg-macos-build (macOS) and BtbN/FFmpeg-Builds (Windows) and checking the SHA256, and detecting new builds (`python -m analyze_common.ffmpeg_release detect`)
 - `server.py` — `GuiServer`, the HTTP server both GUIs start, `CACHE_MAX_ENTRIES` and `MAX_TRACKS`, the limits both GUIs share, and `GuiHandler`, the request handling both GUI servers share (the Host and Content-Type checks, `/common/*`, `/browse`, `/save-image`, `/settings`, `/update/*`, JSON and newline-delimited JSON (NDJSON) answers); the consumer's handler extends it with its own state and endpoints
 - `window.py` — process setup for one OS: on Windows the AppUserModelID (`set_app_user_model_id()`), so the taskbar shows the EXE's icon; on macOS the atexit functions run on Quit (`run_atexit_on_app_quit()`)
 - `tempdirs.py` — `InstanceLock`, which marks a process as a running instance of a program, and `sweep_orphan_tempdirs()`, which removes the temp folders a killed process left behind unless another instance runs
 - `network.py` — HTTPS fetching (`urlopen()`, `HTTPSHandler`) whose failed connection (`ConnectError`) names every address it tried with its error. `ffmpeg_release.py`, `update.py` and `build.py` fetch through it
 - `build.py` — the consumer's build: downloading the bundled assets (deno, ffmpeg / ffprobe, uPlot), checking uPlot against `checksums.json`, PyInstaller, and the Inno Setup installer / disk image (DMG). The consumer's `build.py` passes its names (`App`) to `main()`
 - `icons.py` — `icon.ico`, `icon.png` and `icon.iconset/` from the consumer's `build_assets/icon_draft.svg` (`python -m analyze_common.icons build_assets`; needs resvg-py and Pillow)
-- `testing/` — tests the consumers run on their own repository: `release.yaml` and `requirements/*.txt` (`release_workflow`), the GNU General Public License (GPL) texts and their bundling (`third_party_licenses`), yt-dlp-ejs against yt-dlp (`yt_dlp_ejs`), and the font family of canvas text (`chart_font`). The consumer's `tests/conftest.py` calls `testing.configure()`
+- `testing/` — tests the consumers run on their own repository: `release.yaml` and `requirements/*.txt` (`release_workflow`), the license of each platform's ffmpeg in `THIRD_PARTY_LICENSES.txt` and the license texts it names, with their bundling (`third_party_licenses`), yt-dlp-ejs against yt-dlp (`yt_dlp_ejs`), and the font family of canvas text (`chart_font`). The consumer's `tests/conftest.py` calls `testing.configure()`
 - `web/__init__.py` — the paths of the `web/` files (`WEB_DIR`, `COMMON_CSS`, `SETTINGS_JS`, `UPDATE_JS`, `I18N_JS`, `BOOT_JS`, `UI_JS`)
 - `web/common.css` — CSS variables and component styles shared by both GUIs. Its path is `COMMON_CSS`
 - `web/settings.js` — receiving and saving the stored theme and language, shared by both GUIs (`window.analyzeSettings`). Its path is `SETTINGS_JS`
@@ -65,7 +65,7 @@ Prerequisites:
 
 `build.py` downloads the following automatically:
 
-- ffmpeg / ffprobe (Windows: BtbN/FFmpeg-Builds, macOS: osxexperts.net. The series of each OS and the macOS URL and SHA256 are in `build_assets/ffmpeg.json`)
+- ffmpeg / ffprobe (Windows: BtbN/FFmpeg-Builds, macOS: the releases of semnil/ffmpeg-macos-build. The series of each OS and the macOS URL and SHA256 are in `build_assets/ffmpeg.json`)
 - deno (the latest GitHub release, needed for yt-dlp's YouTube JavaScript extraction)
 - uPlot (jsDelivr CDN)
 

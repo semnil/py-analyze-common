@@ -124,7 +124,7 @@ gh secret set UPDATE_SIGNING_KEY --repo semnil/<app> < ~/.analyze-update/<app>-u
 
 ## Real-device check on macOS
 
-2026-10-20 に、ローカルで署名なしでビルドした analyze-loudness 1.4.1 / 1.4.2 をローカルで配信して確かめた:
+ローカルで署名なしでビルドした analyze-loudness 1.4.1 / 1.4.2 をローカルで配信して確かめた:
 
 - 1.4.1 から更新すると、`/update/install` の応答の 3.8 秒後に旧プロセスが終わり、4.1 秒後に同じパスから 1.4.2 が起動した。一時ディレクトリと `.app` の隣のファイルは残らなかった。
 - 1 バイトを反転した DMG は拒否され、旧版が動き続けた。

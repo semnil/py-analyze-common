@@ -4,7 +4,7 @@ A utility library shared by analyze-loudness / analyze-spectrum. What the two ap
 
 ## Documentation languages
 
-- **Override of the global CLAUDE.md's 「ドキュメント」 language rule**: this file is written entirely in English, `LICENSE` is English only, and the README and the documents under `docs/` are maintained in both English and Japanese (`README.md` and `README.ja.md`, `docs/auto-update.md` and `docs/auto-update.ja.md`, `docs/development.md` and `docs/development.ja.md`, `docs/architecture.md` and `docs/architecture.ja.md`, `docs/security-model.md` and `docs/security-model.ja.md`, and the decision records `docs/decisions/<subject>.md` and `docs/decisions/<subject>.ja.md`, kept section for section, with the Japanese file under the same headings as the English one)
+- **Override of the global CLAUDE.md's 「ドキュメント」 language rule**: this file is written entirely in English, `LICENSE` is English only, and the README and the documents under `docs/` are maintained in both English and Japanese (`README.md` and `README.ja.md`, `docs/auto-update.md` and `docs/auto-update.ja.md`, `docs/development.md` and `docs/development.ja.md`, `docs/architecture.md` and `docs/architecture.ja.md`, and `docs/security-model.md` and `docs/security-model.ja.md`, kept section for section, with the Japanese file under the same headings as the English one)
 
 ## Project structure
 
@@ -35,7 +35,7 @@ CI (`.github/workflows/ci.yml`) runs on PRs and on pushes to main. The checks `t
 
 ## Design decisions
 
-The sections below say how the library works today. What was chosen, why, what was rejected and what happened on the way are recorded in `docs/decisions/`.
+The sections below say how the library works today.
 
 How the modules below work is in `docs/architecture.md`, under "How the modules work" (Japanese: `docs/architecture.ja.md`). Before changing one of them, read its section there:
 
@@ -66,7 +66,7 @@ A process that is killed leaves its temp folders. The consumer's GUI removes the
 
 ### Auto-update
 
-How an update runs, what the user sees, what is verified, how each OS applies it and the signing key are in `docs/auto-update.md` (Japanese: `docs/auto-update.ja.md`). The consumers' documents point there. The decisions about the settings dialog's focus and the result of the real-device checks are in `docs/decisions/auto-update.md`.
+How an update runs, what the user sees, what is verified, how each OS applies it and the signing key are in `docs/auto-update.md` (Japanese: `docs/auto-update.ja.md`). The consumers' documents point there.
 
 The consumer puts `PUBLIC_KEY` and `UPDATE_CONFIG` in `src/<pkg>/update.py`, gets `/update/status` / `/update/settings` / `/update/check` / `/update/install` on the GUI server from `GuiHandler`, and `window.analyzeUpdate.init({appName, isBusy, setBusy, setStatus, showError})` in the frontend. Its `main()` holds `hold_instance_mutex(UPDATE_CONFIG.mutex_name)`, and its `exit_for_update(exit_mode)` ends the app for the `Handoff`.
 
@@ -111,7 +111,7 @@ The consumer's `build.py` puts `vendor/py-analyze-common/src` on `sys.path`, mak
 - `_read_version()` / `_read_mutex_name()` read `__version__` and `UPDATE_CONFIG`'s `mutex_name` from `src/<package>/`; `_build_inno()` passes them to Inno Setup as `/DMyAppVersion=` / `/DMyAppMutex=`
 - The bundled ffmpeg is handled by `ffmpeg_release` ([Bundled ffmpeg pin](#bundled-ffmpeg-pin-ffmpeg_release)); uPlot is checked against the consumer's `build_assets/checksums.json`; deno and the Windows ffmpeg are not pinned
 - `check_prerequisites()` stops the build without PyInstaller, without certifi (PyInstaller only warns when it is missing) or without the binaries in `build_assets/bin`
-- macOS is Apple Silicon (arm64) only (since v1.3.0 of the consumers; Intel Mac support ended with v1.2.0). ffmpeg / ffprobe are the arm64 native builds of the releases of semnil/ffmpeg-macos-build, which builds them from source (osxexperts.net's until 2026-12; `docs/decisions/ci-and-release.md`, "macOS takes the builds of semnil/ffmpeg-macos-build"). evermeet.cx (x86_64) is not used because (a) an Intel Mach-O in the bundle makes macOS 26 show the warning that support for apps for Intel processors is ending, and (b) connections from the GitHub Actions macos runner time out. To check a built bundle, ``find <app> -type f | while read f; do file "$f" | grep x86_64; done`` prints nothing
+- macOS is Apple Silicon (arm64) only (since v1.3.0 of the consumers; Intel Mac support ended with v1.2.0). ffmpeg / ffprobe are the arm64 native builds of the releases of semnil/ffmpeg-macos-build, which builds them from source. The bundle holds no Intel (x86_64) binary: an Intel Mach-O in the bundle makes macOS 26 show the warning that support for apps for Intel processors is ending. To check a built bundle, ``find <app> -type f | while read f; do file "$f" | grep x86_64; done`` prints nothing
 
 ### Bundled ffmpeg pin (ffmpeg_release)
 
@@ -160,7 +160,7 @@ A change that needs both this library and a consumer (analyze-loudness / analyze
 
 - No pull request moves the submodule pointer by hand, unless one is asked for at that time
 - A consumer's pull request opened first would point at a commit of this library that is not merged yet. A change here reaches both consumers, so it is reviewed on its own, and the pointer is left to Dependabot and its auto-merge
-- The submodule update reaches a consumer's `master` before the consumer's own change does. Before opening this library's pull request, also run each consumer's whole test suite on its `master` with this library's whole branch as `vendor/py-analyze-common`. A check on the consumer's working branch does not see that state: a `const` in `web/ui.js` under a name a consumer's `main.js` still declares makes that whole script a `SyntaxError` with the submodule update alone (the case is in semnil/py-analyze-common#55)
+- The submodule update reaches a consumer's `master` before the consumer's own change does. Before opening this library's pull request, also run each consumer's whole test suite on its `master` with this library's whole branch as `vendor/py-analyze-common`. A check on the consumer's working branch does not see that state: a `const` in `web/ui.js` under a name a consumer's `main.js` still declares makes that whole script a `SyntaxError` with the submodule update alone
 - Before a consumer's pull request is opened, the files laid over its submodule are put back, so the pointer is the one `master` has
 - When work goes on in more than one of the repositories at once, the session that needs a change in this library makes it, tells the session working in the other consumer which shared files and which of that consumer's files it will touch, and passes the new API on once this library's pull request exists. Each session changes its own consumer
 - GitHub deletes a pull request's head branch when it is merged, in this repository and in both consumers; after `git fetch --prune` no remote branch of a merged pull request is left
@@ -212,7 +212,7 @@ The jobs run in this order: detect (compares the pin with the latest semnil/ffmp
 - The same App is installed on semnil/ffmpeg-macos-build too, which holds the same variable and secret. The consumer's `.github/workflows/ffmpeg-build-dispatch.yml` sends that repository the `repository_dispatch` event `check-upstream` daily with a token of the App limited to that repository and Contents, and that repository's `upstream.yml` opens its pull requests with the App's token (its README, section "Workflows"). Without the installation there, `ffmpeg-build-dispatch.yml` fails at its first step, and ffmpeg-macos-build checks for new upstream releases only when a person runs its `upstream.yml` by hand
 - When land fails because an open PR whose head is `ffmpeg-watch/` remains from an earlier run, close or merge that PR, then run again
 - When land fails because the `build_assets/ffmpeg.json` it fetched from master for a PR's branch is not the one detect compared or smoke tested, run again: the next detect compares the pin on master. A pin changed on master after that fetch is not checked (`docs/development.md`, section "Patch release for an ffmpeg update")
-- When detect exits 3 (no address of a host accepted the connection, [Bundled ffmpeg pin](#bundled-ffmpeg-pin-ffmpeg_release)), the detect job passes with a warning and the job `retry` dispatches `ffmpeg-watch.yml` on master with the input `detect_attempt` one higher, which runs detect on another runner; when attempt 3 exits 3, detect fails the run. A runner that could not connect to www.osxexperts.net, the macOS source until 2026-12, stayed unable to for minutes while other runners connected
+- When detect exits 3 (no address of a host accepted the connection, [Bundled ffmpeg pin](#bundled-ffmpeg-pin-ffmpeg_release)), the detect job passes with a warning and the job `retry` dispatches `ffmpeg-watch.yml` on master with the input `detect_attempt` one higher, which runs detect on another runner; when attempt 3 exits 3, detect fails the run. A runner that cannot connect to a host can stay unable to for minutes while other runners connect
 
 ## Compatibility policy
 

@@ -177,12 +177,6 @@ graph LR
     docs --> d_up_ja["auto-update.ja.md<br>日本語"]
     docs --> d_dev["development.md<br>英語: 利用側を worktree からテストする、コミットごとのテストの走行、macOS で実アプリを probe する、<br>このライブラリの CI、ffmpeg の更新のパッチリリース"]
     docs --> d_dev_ja["development.ja.md<br>日本語"]
-    docs --> d_dec["decisions/<br>閉じた判断: 何を選んだか、理由、却下した案、実害の記録。<br>どの記録も、英語の .md と日本語の .ja.md"]
-    d_dec --> d_dec_up["auto-update.md, auto-update.ja.md<br>設定ダイアログのフォーカス、実機での確認"]
-    d_dec --> d_dec_ci["ci-and-release.md, ci-and-release.ja.md<br>ワークフロー、Dependabot、リリースの経路"]
-    d_dec --> d_dec_doc["documentation.md, documentation.ja.md<br>日本語版の見出し"]
-    d_dec --> d_dec_gui["gui.md, gui.ja.md<br>2 つの利用側が共有する GUI"]
-    d_dec --> d_dec_run["runtime.md, runtime.ja.md<br>Quit の見張り、版が混ざったときの一時フォルダー、接続の reset"]
     docs --> d_arch["architecture.md<br>英語: 2 つのアプリに共通すること (構造、GUI のエンドポイント、NDJSON、フロントエンド、ビルド、アクセシビリティ) と、<br>このライブラリのファイルの一覧、公開 API、モジュールの動き"]
     docs --> d_arch_ja["architecture.ja.md<br>日本語"]
     docs --> d_sec["security-model.md<br>英語: 入口、対策とそれぞれの実装場所、受け入れたリスク"]
@@ -295,7 +289,7 @@ graph LR
 
 ## How the modules work
 
-このライブラリのモジュールの、今の動き。利用側の指示書が見出しの名前で指している節と、ライブラリを変えるときに従う規則は、`AGENTS.md` (「Design decisions」) にある。何を選んだか、理由、却下した案は `docs/decisions/` にある。
+このライブラリのモジュールの、今の動き。利用側の指示書が見出しの名前で指している節と、ライブラリを変えるときに従う規則は、`AGENTS.md` (「Design decisions」) にある。
 
 ### subprocess_kwargs() returns a new dict every time
 

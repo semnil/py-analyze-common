@@ -40,7 +40,7 @@ analyze-loudness の `pyproject.toml` には `testpaths` が無いので、`<dir
 ### Capturing the window
 
 - Quartz の `CGWindowListCopyWindowInfo` でプロセス ID からウィンドウ番号を引き、`screencapture -x -l<番号> <出力先>` で撮る。画像にはウィンドウの影が入り (`-o` を付けると入らない)、倍率 2 の画面ではウィンドウの大きさの 2 倍の画素になる。`screencapture` を走らせるプロセスには、Screen Recording の許可が要る。
-- 落ち着いた後のウィンドウを撮るときは、1 秒おきに撮り、2 枚がバイト単位で一致するまで繰り返す。この撮り方では、起動の途中の見た目は分からない。起動の途中の色は、semnil/py-analyze-common#14 のように、最初のフレームから読む。
+- 落ち着いた後のウィンドウを撮るときは、1 秒おきに撮り、2 枚がバイト単位で一致するまで繰り返す。この撮り方では、起動の途中の見た目は分からない。起動の途中の色は、最初のフレームから読む。
 - 実ポインターの下にウィンドウが開くと、ページの上にツールチップ (`.tip-popup`) が出る。撮る前に CSS で隠す。
 - 画面が 2 つ以上あるときは、`webview.create_window(..., screen=webview.screens[i])` で画面を決め、`window.devicePixelRatio` を記録する。キャンバスのフォントの大きさは倍率込みの値になるので、画面に依る値は画面ごとに変わる。
 

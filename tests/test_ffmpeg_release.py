@@ -415,6 +415,20 @@ class TestHttpRateLimit:
         assert waits == ([5] if status == 429 else [])
         assert all(error.closed for error in errors)
 
+    def test_the_token_is_not_carried_to_a_redirect(self, http_server):
+        seen = {}
+
+        def record(path):
+            def body(handler):
+                seen[path] = handler.headers.get("Authorization")
+                return b"{}" if path == "/new" else b""
+            return body
+
+        http_server.add("/old", record("/old"), status=302, headers={"Location": http_server.base + "/new"})
+        http_server.add("/new", record("/new"))
+        assert fr._read(http_server.base + "/old", 60, "test-token") == b"{}"
+        assert seen == {"/old": "Bearer test-token", "/new": None}
+
     def test_real_http_response_is_retried(self, http_server, monkeypatch):
         def recover(handler):
             http_server.add("/page", b"recovered")

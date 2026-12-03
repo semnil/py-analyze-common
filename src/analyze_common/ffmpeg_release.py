@@ -268,7 +268,8 @@ def _retry_after(value: str, timeout: int) -> float | None:
 def _read(url: str, timeout: int, token: str | None = None) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "analyze-common"})
     if token:
-        request.add_header("Authorization", f"Bearer {token}")
+        # Not carried to the host of a redirect, which urllib does with a header added by add_header().
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
         request.add_header("Accept", "application/vnd.github+json")
     for attempt in range(2):
         try:

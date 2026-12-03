@@ -1,6 +1,7 @@
 """The FFmpeg entry of THIRD_PARTY_LICENSES.txt states the license of the build each platform bundles and where the
 source of the macOS build is, the libraries the macOS build links have entries of their own, the license texts the
-notice names are the files in licenses/, and the spec and the installer ship them next to the notice.
+notice names are the files in licenses/, and the spec and the installer ship them next to the notice. When the pin names
+the release's NOTICES.txt, the libraries' entries point at the copy the macOS build bundles.
 
 The consumer's tests/test_third_party_licenses.py runs these on its repository (analyze_common.testing)."""
 
@@ -77,6 +78,21 @@ def test_each_library_of_the_macos_build_has_an_entry_with_its_license_text():
         assert f"is in licenses/{path} next to this file" in entry, name
         text = (ROOT / "licenses" / path).read_text(encoding="utf-8")
         assert text.startswith("Copyright") and "Redistributions in binary form must reproduce" in text, name
+
+
+def test_the_notices_of_the_macos_build_are_pointed_at_and_bundled():
+    """When the pin names the release's NOTICES.txt (the copyright notices of the libopus and dav1d code in the
+    binaries), each library's entry points at the copy the build downloads, and the spec bundles it on macOS."""
+    pin = json.loads((ROOT / "build_assets" / "ffmpeg.json").read_text(encoding="utf-8"))
+    if "notices" not in ffmpeg_release.validate_pin(pin, released=True)["macos_arm64"]:
+        return
+    _, _, libraries = _macos_build()
+    for name, _ in libraries:
+        entry = _entry(f"{name} (in the macOS build of FFmpeg)")
+        assert f"{ffmpeg_release.MACOS_NOTICES} next to this file" in entry, name
+    (spec,) = ROOT.glob("*.spec")
+    assert f'(os.path.join(ROOT, "build_assets/bin/{ffmpeg_release.MACOS_NOTICES}"), ".")' in spec.read_text(
+        encoding="utf-8")
 
 
 def test_licenses_holds_the_texts_the_notice_names():

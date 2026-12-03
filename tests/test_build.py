@@ -313,6 +313,63 @@ def test_the_macos_ffmpeg_comes_from_the_pin_and_is_executable(tmp_path, monkeyp
         assert modes[path] & 0o111 == 0o111
 
 
+def _notices_pin(notices):
+    macos = {"series": "9.1", "ffmpeg": {"url": "u1"}, "ffprobe": {"url": "u2"}}
+    if notices:
+        macos["notices"] = {"url": "u3", "sha256": "0" * 64}
+    return {"macos_arm64": macos, "windows_x64": {"series": "9.0"}}
+
+
+def test_the_macos_build_takes_the_notices_the_pin_names(tmp_path, monkeypatch):
+    _platform(monkeypatch, "darwin")
+    app = _app(tmp_path)
+    app.bin_dir.mkdir(parents=True)
+    monkeypatch.setattr(build.ffmpeg_release, "load_pin", lambda path: _notices_pin(True))
+    monkeypatch.setattr(build.ffmpeg_release, "fetch_macos_binary", lambda entry, name: name.encode())
+    monkeypatch.setattr(build.ffmpeg_release, "fetch_macos_notices_text", lambda entry: f"from {entry['url']}".encode())
+    _record_chmod(monkeypatch)
+    build._download_ffmpeg_macos(app)
+    assert (app.bin_dir / build.ffmpeg_release.MACOS_NOTICES).read_bytes() == b"from u3"
+
+
+def test_a_pin_without_notices_leaves_no_earlier_copy(tmp_path, monkeypatch):
+    _platform(monkeypatch, "darwin")
+    app = _app(tmp_path)
+    app.bin_dir.mkdir(parents=True)
+    (app.bin_dir / build.ffmpeg_release.MACOS_NOTICES).write_bytes(b"of an earlier pin")
+    monkeypatch.setattr(build.ffmpeg_release, "load_pin", lambda path: _notices_pin(False))
+    monkeypatch.setattr(build.ffmpeg_release, "fetch_macos_binary", lambda entry, name: name.encode())
+    monkeypatch.setattr(build.ffmpeg_release, "fetch_macos_notices_text", lambda entry: pytest.fail("no notices"))
+    _record_chmod(monkeypatch)
+    build._download_ffmpeg_macos(app)
+    assert not (app.bin_dir / build.ffmpeg_release.MACOS_NOTICES).exists()
+
+
+@pytest.mark.parametrize("platform, notices, present, stops", [
+    ("darwin", True, False, True), ("darwin", True, True, False), ("darwin", False, False, False),
+    ("win32", True, False, False),
+])
+def test_a_macos_build_needs_the_notices_the_pin_names(tmp_path, monkeypatch, capsys, platform, notices, present,
+                                                       stops):
+    _platform(monkeypatch, platform)
+    app = _app(tmp_path)
+    app.bin_dir.mkdir(parents=True)
+    for name in build.REQUIRED_BINS:
+        (app.bin_dir / name).touch()
+    if present:
+        (app.bin_dir / build.ffmpeg_release.MACOS_NOTICES).touch()
+    app.ffmpeg_pin.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(build.ffmpeg_release, "load_pin", lambda path, released: _notices_pin(notices))
+    monkeypatch.setitem(build.sys.modules, "PyInstaller", object())
+    monkeypatch.setitem(build.sys.modules, "certifi", object())
+    if stops:
+        with pytest.raises(SystemExit):
+            build.check_prerequisites(app)
+    else:
+        build.check_prerequisites(app)
+    assert ("Missing notices: build_assets/bin/ffmpeg-NOTICES.txt" in capsys.readouterr().out) == stops
+
+
 @pytest.mark.parametrize("platform, expected", [("win32", "windows"), ("darwin", "macos")])
 def test_ffmpeg_comes_from_the_platforms_source(tmp_path, monkeypatch, platform, expected):
     _platform(monkeypatch, platform)

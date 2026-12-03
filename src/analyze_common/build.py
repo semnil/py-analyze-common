@@ -275,7 +275,8 @@ def _download_ffmpeg_windows(app: App):
 
 
 def _download_ffmpeg_macos(app: App):
-    """Download arm64-native ffmpeg/ffprobe (semnil/ffmpeg-macos-build) with SHA256 verification."""
+    """Download arm64-native ffmpeg/ffprobe (semnil/ffmpeg-macos-build) with SHA256 verification, and the release's
+    NOTICES.txt when the pin names it (build_assets/bin/ffmpeg-NOTICES.txt, which the spec bundles)."""
     macos = ffmpeg_release.load_pin(app.ffmpeg_pin)["macos_arm64"]
     for name in ffmpeg_release.TOOLS:
         print(f"Downloading {name} {macos['series']} arm64 (semnil/ffmpeg-macos-build)...")
@@ -284,6 +285,14 @@ def _download_ffmpeg_macos(app: App):
         _make_executable(dest)
         size_mb = dest.stat().st_size // 1024 // 1024
         print(f"  -> {dest} ({size_mb} MB, arm64)")
+    notices = app.bin_dir / ffmpeg_release.MACOS_NOTICES
+    if "notices" in macos:
+        print(f"Downloading {ffmpeg_release.NOTICES_ASSET} (semnil/ffmpeg-macos-build)...")
+        notices.write_bytes(ffmpeg_release.fetch_macos_notices_text(macos["notices"]))
+        print(f"  -> {notices}")
+    else:
+        # A copy from a build of an earlier pin would name other binaries.
+        notices.unlink(missing_ok=True)
 
 
 def _download_uplot(app: App):
@@ -334,6 +343,11 @@ def check_prerequisites(app: App):
     for name in REQUIRED_BINS:
         if not (app.bin_dir / name).exists():
             errors.append(f"Missing binary: build_assets/bin/{name}")
+    macos = {}
+    if sys.platform == "darwin" and app.ffmpeg_pin.exists():
+        macos = ffmpeg_release.load_pin(app.ffmpeg_pin, released=True)["macos_arm64"]
+    if "notices" in macos and not (app.bin_dir / ffmpeg_release.MACOS_NOTICES).exists():
+        errors.append(f"Missing notices: build_assets/bin/{ffmpeg_release.MACOS_NOTICES}")
 
     if errors:
         print("Build prerequisites not met:")

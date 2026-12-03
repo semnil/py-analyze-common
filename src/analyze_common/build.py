@@ -194,7 +194,8 @@ def _github_api_open(url: str):
     req = urllib.request.Request(url)
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if token:
-        req.add_header("Authorization", f"Bearer {token}")
+        # Not carried to the host of a redirect, which urllib does with a header added by add_header().
+        req.add_unredirected_header("Authorization", f"Bearer {token}")
     req.add_header("Accept", "application/vnd.github+json")
     return network.urlopen(req)
 

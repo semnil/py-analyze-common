@@ -231,6 +231,7 @@ def test_github_api_requests_carry_the_token_when_there_is_one(monkeypatch, toke
     assert req.full_url == "https://api.github.com/x"
     assert req.get_header("Accept") == "application/vnd.github+json"
     assert req.get_header("Authorization") == ("Bearer t0ken" if token_env else None)
+    assert "Authorization" not in req.headers  # the headers urllib copies to a redirected request
 
 
 @pytest.mark.parametrize("platform, asset, member", [

@@ -373,7 +373,7 @@ class TestConnectionError:
 
 
 class TestHttpRateLimit:
-    @pytest.mark.parametrize("fetch", ["release", "listing", "digest", "ffmpeg", "ffprobe"])
+    @pytest.mark.parametrize("fetch", ["release", "listing", "digest", "ffmpeg", "ffprobe", "notices"])
     @pytest.mark.parametrize("header, delay", [
         (b"Retry-After: 5 \t", 5),
         (b"Retry-After: Thu, 01 Jan 1970 00:16:45 GMT", 5),
@@ -390,7 +390,7 @@ class TestHttpRateLimit:
         error = urllib.error.HTTPError(fr.MACOS_LATEST_URL, 429, "busy", headers, io.BytesIO())
         calls, waits = [], []
         binary = b"binary"
-        payloads = {"digest": f"{'0' * 64}  ffmpeg.zip\n".encode()}
+        payloads = {"digest": f"{'0' * 64}  ffmpeg.zip\n".encode(), "notices": b"notices"}
         payload = _zip(**{fetch: binary}) if fetch in fr.TOOLS else payloads.get(fetch, b"{}")
 
         def open_request(request, timeout):
@@ -407,6 +407,9 @@ class TestHttpRateLimit:
                 return fr.fetch_btbn_latest()
             if fetch == "digest":
                 return fr.fetch_zip_digest(_url("ffmpeg", "9.0"), "ffmpeg")
+            if fetch == "notices":
+                digest = hashlib.sha256(b"notices").hexdigest()
+                return fr.fetch_macos_notices_text({"url": _notices_url(), "sha256": digest})
             return fr.fetch_macos_binary({"url": _url(fetch, "9.0"), "sha256": hashlib.sha256(binary).hexdigest()},
                                          fetch)
 
@@ -418,7 +421,7 @@ class TestHttpRateLimit:
                 run()
             assert len(calls) == 1 and waits == []
         else:
-            expected = {"release": {}, "listing": {}, "digest": "0" * 64}
+            expected = {"release": {}, "listing": {}, "digest": "0" * 64, "notices": b"notices"}
             assert run() == (binary if fetch in fr.TOOLS else expected[fetch])
             assert len(calls) == 2 and calls[0] == calls[1] and waits == [delay]
         assert error.closed

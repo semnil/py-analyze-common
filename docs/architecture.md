@@ -177,12 +177,6 @@ graph LR
     docs --> d_up_ja["auto-update.ja.md<br>Japanese"]
     docs --> d_dev["development.md<br>English: testing a consumer from a worktree, per-commit test runs, probing the real app on macOS,<br>this library's CI, the patch release for an ffmpeg update"]
     docs --> d_dev_ja["development.ja.md<br>Japanese"]
-    docs --> d_dec["decisions/<br>closed decisions: what was chosen, why, what was rejected, harm records;<br>each record is an English .md and a Japanese .ja.md"]
-    d_dec --> d_dec_up["auto-update.md, auto-update.ja.md<br>the settings dialog's focus, the real-device checks"]
-    d_dec --> d_dec_ci["ci-and-release.md, ci-and-release.ja.md<br>the workflows, Dependabot and the release path"]
-    d_dec --> d_dec_doc["documentation.md, documentation.ja.md<br>the headings of the Japanese counterparts"]
-    d_dec --> d_dec_gui["gui.md, gui.ja.md<br>the GUI both consumers share"]
-    d_dec --> d_dec_run["runtime.md, runtime.ja.md<br>the watch on Quit, temp folders with mixed versions, a connection reset"]
     docs --> d_arch["architecture.md<br>English: what the two apps have in common (structure, GUI endpoints, NDJSON, frontend, build, accessibility),<br>and this library's file map, public API and how its modules work"]
     docs --> d_arch_ja["architecture.ja.md<br>Japanese"]
     docs --> d_sec["security-model.md<br>English: the entry points, the measures and where each is implemented, the accepted risks"]
@@ -295,7 +289,7 @@ graph LR
 
 ## How the modules work
 
-How the modules of this library work today. The sections that the consumers' instructions point at by name, and the rules to follow when changing the library, are in `AGENTS.md` ("Design decisions"). What was chosen, why and what was rejected is in `docs/decisions/`.
+How the modules of this library work today. The sections that the consumers' instructions point at by name, and the rules to follow when changing the library, are in `AGENTS.md` ("Design decisions").
 
 ### subprocess_kwargs() returns a new dict every time
 

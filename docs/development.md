@@ -40,7 +40,7 @@ The real GUI can be driven end to end from inside its own process: the page's ow
 ### Capturing the window
 
 - Find the window number with Quartz `CGWindowListCopyWindowInfo` by the process ID, then `screencapture -x -l<number> <output>`. The image includes the window's shadow (`-o` leaves it out) and has twice the window's size in pixels on a display with a scale of 2. The process that runs `screencapture` needs the Screen Recording permission.
-- For a settled window, repeat the capture once a second until two captures are byte-identical. That does not show what the window looked like while it launched: the colors during a launch are read from the first frames, as in semnil/py-analyze-common#14.
+- For a settled window, repeat the capture once a second until two captures are byte-identical. That does not show what the window looked like while it launched: the colors during a launch are read from the first frames.
 - A window that opens under the real pointer shows a tooltip (`.tip-popup`) over the page. Hide it with CSS before the capture.
 - With more than one display, choose the display with `webview.create_window(..., screen=webview.screens[i])` and record `window.devicePixelRatio`. A canvas font size includes the scale, so a value that depends on the display differs between displays.
 

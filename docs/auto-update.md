@@ -124,7 +124,7 @@ If the key is recreated, app versions from before `PUBLIC_KEY` was rewritten do 
 
 ## Real-device check on macOS
 
-On 2026-10-20, with analyze-loudness 1.4.1 and 1.4.2 built locally without a signature and served locally:
+With analyze-loudness 1.4.1 and 1.4.2 built locally without a signature and served locally:
 
 - When updating from 1.4.1, the old process ended 3.8 seconds after the `/update/install` response, and 4.1 seconds after it 1.4.2 started from the same path. No temporary directory or file next to the `.app` was left behind.
 - A DMG with one byte flipped was rejected, and the old version kept running.

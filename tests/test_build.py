@@ -1,6 +1,7 @@
 import contextlib
 import hashlib
 import io
+import json
 import os
 import zipfile
 from pathlib import Path
@@ -255,13 +256,33 @@ def test_the_windows_ffmpeg_url_is_the_btbn_build_of_the_pins_windows_series(tmp
     monkeypatch.setenv("GITHUB_TOKEN", "t0ken")
     calls = []
     pin = {"macos_arm64": {"series": "9.1"}, "windows_x64": {"series": "9.0"}}
-    monkeypatch.setattr(build.ffmpeg_release, "load_pin", lambda path: calls.append(("pin", path)) or pin)
+    monkeypatch.setattr(build.ffmpeg_release, "load_pin",
+                        lambda path, released: calls.append(("pin", path, released)) or pin)
     monkeypatch.setattr(build.ffmpeg_release, "fetch_btbn_latest", lambda token: calls.append(("latest", token)) or "listing")
     monkeypatch.setattr(build.ffmpeg_release, "btbn_asset", lambda listing, series: calls.append(("asset", listing, series))
                         or {"name": "ffmpeg-n9.0-latest-win64-gpl-9.0.zip", "url": "https://example.invalid/ffmpeg.zip"})
     app = _app(tmp_path)
     assert build._get_ffmpeg_win_url(app) == "https://example.invalid/ffmpeg.zip"
-    assert calls == [("pin", app.ffmpeg_pin), ("latest", "t0ken"), ("asset", "listing", "9.0")]
+    assert calls == [("pin", app.ffmpeg_pin, True), ("latest", "t0ken"), ("asset", "listing", "9.0")]
+
+
+@pytest.mark.parametrize("ffmpeg_url, ffprobe_url", [
+    ("https://www.osxexperts.net/ffmpeg91arm.zip", "https://www.osxexperts.net/ffprobe91arm.zip"),
+    ("https://github.com/semnil/ffmpeg-macos-build/releases/download/v9.1-1/ffmpeg.zip",
+     "https://github.com/semnil/ffmpeg-macos-build/releases/download/v9.1-1/ffprobe.zip"),
+])
+def test_the_windows_series_is_read_from_a_pin_of_either_macos_source(tmp_path, monkeypatch, ffmpeg_url, ffprobe_url):
+    app = _app(tmp_path)
+    app.ffmpeg_pin.parent.mkdir(parents=True, exist_ok=True)
+    macos = {"series": "9.1", "ffmpeg": {"url": ffmpeg_url, "sha256": "a" * 64},
+             "ffprobe": {"url": ffprobe_url, "sha256": "b" * 64}}
+    app.ffmpeg_pin.write_text(json.dumps({"macos_arm64": macos, "windows_x64": {"series": "9.0"}}), encoding="utf-8")
+    series = []
+    monkeypatch.setattr(build.ffmpeg_release, "fetch_btbn_latest", lambda token: "listing")
+    monkeypatch.setattr(build.ffmpeg_release, "btbn_asset", lambda listing, wanted: series.append(wanted)
+                        or {"name": "n", "url": "https://example.invalid/ffmpeg.zip"})
+    assert build._get_ffmpeg_win_url(app) == "https://example.invalid/ffmpeg.zip"
+    assert series == ["9.0"]
 
 
 def test_the_windows_ffmpeg_zip_gives_only_ffmpeg_and_ffprobe(tmp_path, monkeypatch):

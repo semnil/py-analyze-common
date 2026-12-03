@@ -184,12 +184,13 @@ def validate_pin(pin, released: bool = False) -> dict:
     return pin
 
 
-def load_pin(path) -> dict:
+def load_pin(path, released: bool = False) -> dict:
+    """The pin file ``path``, validated as ``validate_pin(pin, released)`` does."""
     try:
         pin = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise FfmpegReleaseError(f"cannot read the pin {path}: {e}") from e
-    return validate_pin(pin)
+    return validate_pin(pin, released)
 
 
 def dump_pin(pin: dict) -> str:

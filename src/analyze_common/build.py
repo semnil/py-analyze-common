@@ -238,7 +238,9 @@ def _download_deno(app: App):
 
 def _get_ffmpeg_win_url(app: App) -> str:
     """Get the download URL for the win64 gpl build of the pin's Windows ffmpeg series."""
-    series = ffmpeg_release.load_pin(app.ffmpeg_pin)["windows_x64"]["series"]
+    # Windows reads only its series, so a pin that still names the osxexperts.net builds, as a consumer's does until
+    # its own update follows this library's, builds as well.
+    series = ffmpeg_release.load_pin(app.ffmpeg_pin, released=True)["windows_x64"]["series"]
     print(f"Fetching the ffmpeg {series} build (BtbN/FFmpeg-Builds latest)...")
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     asset = ffmpeg_release.btbn_asset(ffmpeg_release.fetch_btbn_latest(token), series)

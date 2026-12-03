@@ -84,8 +84,8 @@ class App:
     @property
     def ffmpeg_pin(self) -> Path:
         """The ffmpeg/ffprobe series of each OS and the macOS builds (analyze_common.ffmpeg_release).
-        macOS fetches the arm64 native build from osxexperts.net, so the bundle has no x86_64 binary (macOS 26 warns
-        that support for apps for Intel processors is ending); there is no x86_64 support for Intel Macs.
+        macOS fetches the arm64 native build from semnil/ffmpeg-macos-build, so the bundle has no x86_64 binary
+        (macOS 26 warns that support for apps for Intel processors is ending); there is no x86_64 support for Intel Macs.
         Windows fetches the build of the pin's Windows series in BtbN/FFmpeg-Builds' latest."""
         return self.root / "build_assets" / "ffmpeg.json"
 
@@ -194,7 +194,8 @@ def _github_api_open(url: str):
     req = urllib.request.Request(url)
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if token:
-        req.add_header("Authorization", f"Bearer {token}")
+        # Not carried to the host of a redirect, which urllib does with a header added by add_header().
+        req.add_unredirected_header("Authorization", f"Bearer {token}")
     req.add_header("Accept", "application/vnd.github+json")
     return network.urlopen(req)
 
@@ -237,7 +238,9 @@ def _download_deno(app: App):
 
 def _get_ffmpeg_win_url(app: App) -> str:
     """Get the download URL for the win64 gpl build of the pin's Windows ffmpeg series."""
-    series = ffmpeg_release.load_pin(app.ffmpeg_pin)["windows_x64"]["series"]
+    # Windows reads only its series, so a pin that still names the osxexperts.net builds, as a consumer's does until
+    # its own update follows this library's, builds as well.
+    series = ffmpeg_release.load_pin(app.ffmpeg_pin, released=True)["windows_x64"]["series"]
     print(f"Fetching the ffmpeg {series} build (BtbN/FFmpeg-Builds latest)...")
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     asset = ffmpeg_release.btbn_asset(ffmpeg_release.fetch_btbn_latest(token), series)
@@ -272,10 +275,10 @@ def _download_ffmpeg_windows(app: App):
 
 
 def _download_ffmpeg_macos(app: App):
-    """Download arm64-native ffmpeg/ffprobe (osxexperts.net) with SHA256 verification."""
+    """Download arm64-native ffmpeg/ffprobe (semnil/ffmpeg-macos-build) with SHA256 verification."""
     macos = ffmpeg_release.load_pin(app.ffmpeg_pin)["macos_arm64"]
     for name in ffmpeg_release.TOOLS:
-        print(f"Downloading {name} {macos['series']} arm64 (osxexperts.net)...")
+        print(f"Downloading {name} {macos['series']} arm64 (semnil/ffmpeg-macos-build)...")
         dest = app.bin_dir / name
         dest.write_bytes(ffmpeg_release.fetch_macos_binary(macos[name], name))
         _make_executable(dest)
@@ -297,9 +300,9 @@ def _download_uplot(app: App):
 def update_checksums(app: App):
     """Download assets and compute checksums.json for static CDN-hosted uPlot.
 
-    deno (latest) and ffmpeg/ffprobe (the series' latest from BtbN / osxexperts version-pinned)
+    deno (latest) and ffmpeg/ffprobe (the series' latest from BtbN / semnil/ffmpeg-macos-build version-pinned)
     update quickly and differ between platforms, so they are not SHA-pinned in
-    advance. The osxexperts arm64 build is verified on its own with the SHA256
+    advance. The semnil/ffmpeg-macos-build arm64 build is verified on its own with the SHA256
     in build_assets/ffmpeg.json.
     """
     download_assets(app)

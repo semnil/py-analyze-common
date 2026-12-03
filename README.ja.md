@@ -23,14 +23,14 @@ analyze-loudness / analyze-spectrum (以下 consumer) で共有するユーテ�
 - `ui_settings.py` — テーマと言語の設定 (`UiSettings`)。値の検証、pywebview のウィンドウの背景色、ページへ保存値を渡すスクリプト。`show_window_color_until_paint()` は macOS で、ページが描かれるまでウィンドウの背景色を見せる
 - `ed25519.py` — Ed25519 署名の検証 (RFC 8032、純 Python。検証のみ)
 - `update_manifest.py` — 継続的インテグレーション (CI) で `latest.json` を作って署名するコマンドラインツール (CLI) (`python -m analyze_common.update_manifest sign | public-key`)。署名は `openssl pkeyutl -rawin`
-- `ffmpeg_release.py` — 同梱する ffmpeg / ffprobe の固定値 (consumer の `build_assets/ffmpeg.json`) の読み書き、osxexperts.net (macOS) と BtbN/FFmpeg-Builds (Windows) からの取得と SHA256 の照合、新しいビルドの検出 (`python -m analyze_common.ffmpeg_release detect`)
+- `ffmpeg_release.py` — 同梱する ffmpeg / ffprobe の固定値 (consumer の `build_assets/ffmpeg.json`) の読み書き、semnil/ffmpeg-macos-build のリリース (macOS) と BtbN/FFmpeg-Builds (Windows) からの取得と SHA256 の照合、新しいビルドの検出 (`python -m analyze_common.ffmpeg_release detect`)
 - `server.py` — 両 GUI が起動する HTTP サーバー `GuiServer`、両 GUI が共有する上限 `CACHE_MAX_ENTRIES` と `MAX_TRACKS`、両 GUI のサーバーが共有するリクエスト処理 `GuiHandler` (Host と Content-Type の検査、`/common/*`、`/browse`、`/save-image`、`/settings`、`/update/*`、JSON と改行区切りの JSON (NDJSON) の応答)。consumer のハンドラーはこれを継承して自分の状態とエンドポイントを足す
 - `window.py` — OS ごとのプロセスの設定: Windows では AppUserModelID (`set_app_user_model_id()`)。タスクバーに EXE のアイコンが出る。macOS では Quit のときに atexit の関数を走らせる (`run_atexit_on_app_quit()`)
 - `tempdirs.py` — プロセスをプログラムの動作中のインスタンスとして示す `InstanceLock` と、強制終了されたプロセスが残した一時フォルダーを、他のインスタンスが動いていなければ消す `sweep_orphan_tempdirs()`
 - `network.py` — 接続に失敗したとき、試した全てのアドレスとそれぞれのエラーを示す HTTPS の取得 (`urlopen()`、`HTTPSHandler`、接続できなかったときの `ConnectError`)。`ffmpeg_release.py`、`update.py`、`build.py` はこれを通して取得する
 - `build.py` — consumer のビルド: 同梱する素材 (deno、ffmpeg / ffprobe、uPlot) の取得、uPlot と `checksums.json` の照合、PyInstaller、Inno Setup のインストーラーとディスクイメージ (DMG)。consumer の `build.py` は自分の名前 (`App`) を `main()` に渡す
 - `icons.py` — consumer の `build_assets/icon_draft.svg` から `icon.ico`、`icon.png`、`icon.iconset/` を作る (`python -m analyze_common.icons build_assets`。resvg-py と Pillow が必要)
-- `testing/` — consumer が自分のリポジトリに対して走らせるテスト: `release.yaml` と `requirements/*.txt` (`release_workflow`)、GNU General Public License (GPL) の全文とその同梱 (`third_party_licenses`)、yt-dlp に対する yt-dlp-ejs (`yt_dlp_ejs`)、canvas の文字のフォントファミリー (`chart_font`)。consumer の `tests/conftest.py` が `testing.configure()` を呼ぶ
+- `testing/` — consumer が自分のリポジトリに対して走らせるテスト: `release.yaml` と `requirements/*.txt` (`release_workflow`)、`THIRD_PARTY_LICENSES.txt` が書く OS ごとの ffmpeg のライセンスと、そこが挙げるライセンスの全文とその同梱 (`third_party_licenses`)、yt-dlp に対する yt-dlp-ejs (`yt_dlp_ejs`)、canvas の文字のフォントファミリー (`chart_font`)。consumer の `tests/conftest.py` が `testing.configure()` を呼ぶ
 - `web/__init__.py` — `web/` のファイルのパス (`WEB_DIR`、`COMMON_CSS`、`SETTINGS_JS`、`UPDATE_JS`、`I18N_JS`、`BOOT_JS`、`UI_JS`)
 - `web/common.css` — 両 GUI 共通の CSS 変数と部品のスタイル。パスは `COMMON_CSS`
 - `web/settings.js` — 両 GUI 共通の、保存したテーマと言語の受け取りと保存 (`window.analyzeSettings`)。パスは `SETTINGS_JS`
@@ -65,7 +65,7 @@ python build.py --installer  # + Inno Setup インストーラー (.exe) / DMG (
 
 `build.py` が以下を自動ダウンロード:
 
-- ffmpeg / ffprobe (Windows: BtbN/FFmpeg-Builds、macOS: osxexperts.net。OS ごとの系列と macOS の URL と SHA256 は `build_assets/ffmpeg.json`)
+- ffmpeg / ffprobe (Windows: BtbN/FFmpeg-Builds、macOS: semnil/ffmpeg-macos-build のリリース。OS ごとの系列と macOS の URL と SHA256 は `build_assets/ffmpeg.json`)
 - deno (GitHub の最新リリース。yt-dlp の YouTube JavaScript 抽出に必要)
 - uPlot (jsDelivr CDN)
 

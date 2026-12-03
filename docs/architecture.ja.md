@@ -210,7 +210,7 @@ graph LR
     src --> s_test["testing/<br>利用側が自分のリポジトリに対して走らせるテスト (利用側の conftest.py から configure() を呼ぶ)"]
     s_test --> s_test_init["__init__.py<br>configure()"]
     s_test --> s_test_rw["release_workflow.py<br>release.yaml と requirements/*.txt"]
-    s_test --> s_test_tpl["third_party_licenses.py<br>THIRD_PARTY_LICENSES.txt が挙げる GPL の全文と、その同梱"]
+    s_test --> s_test_tpl["third_party_licenses.py<br>THIRD_PARTY_LICENSES.txt が OS ごとに書くライセンス (macOS は固定値が指すホストから決まる)、<br>macOS のビルドのソースの在りかについての記述、macOS のビルドがリンクするライブラリーの項目、<br>そこが挙げるライセンスの全文と、その同梱"]
     s_test --> s_test_ejs["yt_dlp_ejs.py<br>入っている yt-dlp-ejs が、入っている yt-dlp の受け付けるものであること"]
     s_test --> s_test_font["chart_font.py<br>利用側の canvas の文字が、フォントファミリーを CHART_FONT_FAMILY から取ること"]
     src --> web["web/"]
@@ -236,7 +236,7 @@ graph LR
     t --> t_ui["test_ui_settings.py"]
     t --> t_upd["test_update.py"]
     t --> t_man["test_update_manifest.py<br>openssl が要る (無ければ skip)"]
-    t --> t_ffr["test_ffmpeg_release.py<br>osxexperts.net のページと BtbN の一覧は fixture、zip はローカルの HTTP サーバーから来る"]
+    t --> t_ffr["test_ffmpeg_release.py<br>semnil/ffmpeg-macos-build のリリースと BtbN の一覧は fixture、zip とその digest はローカルの HTTP サーバーから来る"]
     t --> t_net["test_network.py<br>ほかのモジュールが urllib の urlopen / urlretrieve / HTTPSHandler と<br>http.client の HTTPSConnection を直接呼んでいないことも確かめる"]
     t --> t_build["test_build.py<br>App が導く名前、パッケージから読む版と mutex、<br>Inno Setup / create-dmg の引数、それぞれのフラグが走らせるステップ"]
     t --> t_icons["test_icons.py<br>icons.py が作る大きさとファイル (resvg-py と Pillow は偽物)"]
@@ -395,12 +395,13 @@ canvas はページのフォントを引き継がないので、`ui.js` が `CHA
 
 固定値のファイル、OS ごとの ffmpeg の同梱のしかた、固定値の更新のしかた、リリースのビルドでの検証は、`AGENTS.md` の同じ見出しの節にある。`ffmpeg_release.py` の部品:
 
-- osxexperts.net のページ (`parse_osxexperts()`): "Download ffmpeg X.Y (Apple Silicon)" または "Download ffmpeg X.Y.Z (Apple Silicon)" のリンクごとに、次のダウンロードのリンクより前にある "SHA256 checksum of ... file : <hex>" を読む。Apple Silicon のビルドが ffmpeg / ffprobe に 1 つずつあり、完全な版 (`MAJOR.MINOR` か `MAJOR.MINOR.PATCH`) が同じで、リンクが `https://www.osxexperts.net/` の下の zip でなければ失敗する。固定値の `macos_arm64.series` は `MAJOR.MINOR` の部分で、BtbN にその系列があれば Windows もその系列になる。macOS の URL と digest は、どちらもページに載っているまま持つ。ffplay と Intel のビルドは読まない
-- SHA256 は zip のものではなく、中のバイナリーの値である (ページに載っている値と同じ)
+- リリース (`parse_macos_release()`): GitHub API の `releases/latest` が返す semnil/ffmpeg-macos-build のリリースのオブジェクト (`fetch_macos_release()`。`detect` がトークンを持つときは、それを付ける)。タグは `v<version>-<n>` で、`<version>` は `MAJOR.MINOR` か `MAJOR.MINOR.PATCH`、`<n>` は数字だけのビルドの番号 (semnil/ffmpeg-macos-build のリリースのワークフローが受け付けるもの) である。下書きでもプレリリースでもない (`releases/latest` はどちらも返さない)。アセットの `ffmpeg.zip` と `ffprobe.zip` を取り、それぞれが、`browser_download_url` が `https://github.com/semnil/ffmpeg-macos-build/releases/download/<tag>/<tool>.zip` のアセットちょうど 1 つでなければ失敗する。固定値の `macos_arm64.series` はタグの `MAJOR.MINOR` の部分で、BtbN にその系列があれば Windows もその系列になる
+- SHA256 (`fetch_macos_build()`): リリースは、zip ごとの digest を `<zip の URL>.sha256` に載せる (zip の名前を書いた `sha256sum` の 1 行)。その行を読み、zip をダウンロードし、zip の SHA256 が違えば失敗し、URL と中のバイナリーの SHA256 を返す。固定値が持つのはこのバイナリーの値で、`build.py` の `fetch_macos_binary()` もこの値と照らす。ビルドは再現しない (ビルドのたびにバイナリーの SHA256 が変わる) ので、固定値は、リリースが公開したバイナリーの digest を持つ。ダウンロードにはトークンを付けない: GitHub はダウンロードを別のホストへ転送する
+- 固定値の macOS の URL (`validate_pin()`): どれも、上の形のタグの `https://github.com/semnil/ffmpeg-macos-build/releases/download/<tag>/<tool>.zip` で、2 つは同じタグを指し、タグの系列が `macos_arm64.series` である。リリースのタグが持つ固定値 (`pin_at()`。`released_pin()` が読む) だけは、代わりに `https://www.osxexperts.net/` の zip を指してよい。2026-12 まで利用側が同梱していたビルドである。`load_pin()` はそうした固定値で失敗するので、まだそれを指す固定値のファイルでは `detect` と、`build.py` の macOS の取得が止まる。`build.py` の Windows の取得は、`load_pin(path, released=True)` で Windows の系列だけを読むので、固定値がこのライブラリーより古い利用側も、Windows ではビルドできる
 - BtbN (`btbn_asset()`): `releases/tags/latest` の `ffmpeg-n{series}-latest-win64-gpl-{series}.zip`。無ければ失敗する (lgpl のビルドは使わない)
-- Windows の系列 (`windows_series()`): `latest` にページの系列のビルドがあればその系列、無ければ、固定値の Windows の系列からページの系列までの間で、`latest` にビルドがある一番新しい系列 (数として比べる。`9.10` は `9.9` より新しい)。どれも無ければ失敗する
-- `detect` (CLI): 毎回ページと BtbN の `latest` を読む。macOS のビルドか Windows の系列が固定値と違うときは、両方の macOS のファイルをダウンロードしてページの SHA256 と照らし (macOS のビルドが変わったときだけ)、新しい固定値を `--candidate` に書く。Windows の系列がページの系列に追いついていない間は、`BtbN/FFmpeg-Builds latest has no win64 gpl build of the <series> series; Windows bundles <series>` を stderr に出す。出力の `series` は macOS の系列、`windows_series` は Windows の系列。パッチリリースが要るかどうか (`bump`) は、`__version__` が最新の `vX.Y.Z` のタグと等しく、かつ、今回固定値が変わるか、今の固定値がそのタグでリリースした固定値と違うときに `true` になる。タグがリリースした固定値 (`released_pin()`) は、そのタグの時点の固定値のファイルにある固定値。タグにファイルが無いときは、タグの後でファイルを足した最初のコミットの固定値。どちらも無いときは、後者の比較をしない
+- Windows の系列 (`windows_series()`): `latest` にリリースの系列のビルドがあればその系列、無ければ、固定値の Windows の系列からリリースの系列までの間で、`latest` にビルドがある一番新しい系列 (数として比べる。`9.10` は `9.9` より新しい)。どれも無ければ失敗する
+- `detect` (CLI): 毎回最新のリリースと BtbN の `latest` を読む。リリースの系列か、どちらかの URL が固定値と違うときは、`fetch_macos_build()` で両方の macOS のビルドを取る。それ以外のときはダウンロードしない。macOS のビルドか Windows の系列が固定値と違うときは、新しい固定値を `--candidate` に書く。Windows の系列がリリースの系列に追いついていない間は、`BtbN/FFmpeg-Builds latest has no win64 gpl build of the <series> series; Windows bundles <series>` を stderr に出す。出力の `series` は macOS の系列、`windows_series` は Windows の系列。パッチリリースが要るかどうか (`bump`) は、`__version__` が最新の `vX.Y.Z` のタグと等しく、かつ、今回固定値が変わるか、今の固定値がそのタグでリリースした固定値と違うときに `true` になる。タグがリリースした固定値 (`released_pin()`) は、そのタグの時点の固定値のファイルにある固定値。タグにファイルが無いときは、タグの後でファイルを足した最初のコミットの固定値。どちらも無いときは、後者の比較をしない
 - `detect` の `release_sha`: `__version__` が `MAJOR.MINOR.PATCH` で、`v{version}` のタグが無いとき、HEAD の first-parent の履歴の中で、その版を入れたコミット (`pending_release()`)。利用側の `ffmpeg-watch.yml` は、版上げがマージされたのにタグができなかった状態から再開するために、そのコミットを `tag-release.yml` に渡す。それ以外のときは空
 - `detect` の終了ステータス: 取得先のホストのどのアドレスも接続を受け付けなかったとき (`network.ConnectError`。単独でも、`URLError` の `reason` としても) は 3、そのほかの失敗 (timeout と、接続の後のエラーを含む) は 1、それ以外は 0。利用側の `ffmpeg-watch.yml` は、3 のとき、別の runner で detect をもう一度走らせる ([Patch release for an ffmpeg update](../AGENTS.md#patch-release-for-an-ffmpeg-update))
-- 取得 (`_read()`: ページ、BtbN の一覧、ダウンロード) は、`network.urlopen()` を通る ([Fetching over HTTPS](#fetching-over-https-network))
+- 取得 (`_read()`: リリース、BtbN の一覧、zip の digest、ダウンロード) は、`network.urlopen()` を通る ([Fetching over HTTPS](#fetching-over-https-network))。トークンは GitHub API への 2 つの要求にだけ付け、応答が転送する先には付けない (`add_unredirected_header()`。urllib は、`add_header()` で足したヘッダーを、転送先のホストによらず転送後の要求に写す)
 - HTTP 429 を受けた `_read()` は、サーバーの `Retry-After` が示す時間だけ待って、同じ要求を 1 回だけ送り直す。値は秒数か HTTP の日時 ([RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3)) で、正しい形式かつ取得処理のタイムアウト以下のときに限る。前後の半角空白とタブは除き、HTTP の日時は 3 つの形式を受け付ける。旧形式の 2 桁の年は現在の時刻を基準に読む。`Retry-After` の重複や値の後ろの余計な文字は拒む。待つ前にエラー応答を閉じ、URL・HTTP ステータス・待ち時間を出力する。2 回目も 429、別の HTTP エラー、待ち時間の指定なし・不正・上限超過の場合は、URL・ステータス・`Retry-After` を示して失敗する。別の runner での再実行は求めない。

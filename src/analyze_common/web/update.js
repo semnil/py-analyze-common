@@ -11,6 +11,8 @@
     en: {
       "settings": "Settings",
       "close": "Close",
+      "update": "Update",
+      "cancel": "Cancel",
       "section": "Application version",
       "launch": "Check at launch",
       "check_now": "Check now",
@@ -29,6 +31,8 @@
     ja: {
       "settings": "設定",
       "close": "閉じる",
+      "update": "更新する",
+      "cancel": "キャンセル",
       "section": "アプリケーションのバージョン",
       "launch": "起動時に確認",
       "check_now": "今すぐ確認",
@@ -309,6 +313,33 @@
     return inflight;
   }
 
+  function confirmUpdate(version) {
+    const dialog = makeNode("dialog", "settings-box update-confirm");
+    const title = makeNode("h2", "settings-title", hooks.appName);
+    title.id = "update-confirm-title";
+    dialog.setAttribute("aria-labelledby", title.id);
+    const message = makeNode("p", "update-confirm-message", t("confirm", { version: version }));
+    message.id = "update-confirm-message";
+    dialog.setAttribute("aria-describedby", message.id);
+    const actions = makeNode("form", "settings-actions");
+    actions.method = "dialog";
+    const cancel = makeNode("button", "settings-btn", t("cancel"));
+    cancel.autofocus = true;
+    const accept = makeNode("button", "settings-btn", t("update"));
+    accept.value = "update";
+    actions.append(cancel, accept);
+    dialog.append(title, message, actions);
+    dialog.addEventListener("keydown", function (event) { event.stopPropagation(); });
+    document.body.appendChild(dialog);
+    return new Promise(function (resolve) {
+      dialog.addEventListener("close", function () {
+        dialog.remove();
+        resolve(dialog.returnValue === "update");
+      }, { once: true });
+      dialog.showModal();
+    });
+  }
+
   async function checkAndConfirm() {
     let version;
     try {
@@ -320,7 +351,7 @@
     }
     // Not asked while an analysis runs.
     if (hooks.isBusy()) return { kind: "busy", version: version };
-    if (!window.confirm(t("confirm", { version: version }))) {
+    if (!await confirmUpdate(version)) {
       return { kind: "declined", version: version };
     }
     close();

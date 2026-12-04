@@ -146,6 +146,14 @@ body .uplot { font-family: inherit; }
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
 }
 
+.update-confirm {
+  margin: auto;
+  max-width: calc(100vw - 32px);
+}
+.update-confirm::backdrop { background: rgba(0, 0, 0, 0.45); }
+.update-confirm-message { white-space: pre-line; }
+.update-confirm .settings-actions { gap: 8px; }
+
 .settings-title { font-size: 18px; margin-bottom: 16px; }
 
 .settings-section-title {

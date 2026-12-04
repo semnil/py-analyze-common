@@ -6,7 +6,7 @@ The auto-update both analyze-loudness and analyze-spectrum use. The docstring of
 
 ## Overview
 
-The installed app (the frozen Windows x64 / macOS arm64 build) checks GitHub's latest Release at launch, when "Check at launch" is on, and from "Check now" in the settings dialog. When there is a newer version it shows a confirmation dialog (`window.confirm`, OK / Cancel), and only on OK does it fetch the Windows installer or the macOS disk image (DMG), verify it, apply it and restart the app.
+The installed app (the frozen Windows x64 / macOS arm64 build) checks GitHub's latest Release at launch, when "Check at launch" is on, and from "Check now" in the settings dialog. When there is a newer version it shows an in-app confirmation dialog titled with the app name. Only when the user chooses Update does it fetch the Windows installer or the macOS disk image (DMG), verify it, apply it and restart the app.
 
 | Part | File |
 |------|------|
@@ -35,7 +35,7 @@ sequenceDiagram
     GH-->>U: redirect to the tag, then latest.json
     U-->>S: newer version or None
     S-->>UI: available, version
-    UI->>UI: window.confirm (OK or Cancel)
+    UI->>UI: Confirm update (Update or Cancel)
     UI->>S: POST /update/install with the version
     S->>U: Updater.install(version)
     U->>GH: GET the installer (https only)

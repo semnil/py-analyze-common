@@ -6,7 +6,7 @@ analyze-loudness と analyze-spectrum が使う自動更新の説明。マニフ
 
 ## Overview
 
-インストールしたアプリ (frozen の Windows x64 / macOS arm64 のビルド) は、起動時 (「起動時に確認」が ON のとき) と設定ダイアログの「今すぐ確認」で、GitHub の最新の Release を確かめる。新しい版があれば確認ダイアログ (`window.confirm`、OK / キャンセル) を出し、OK のときだけ Windows のインストーラーか macOS のディスクイメージ (DMG) を取得し、検証して適用し、アプリを再起動する。
+インストールしたアプリ (frozen の Windows x64 / macOS arm64 のビルド) は、起動時 (「起動時に確認」が ON のとき) と設定ダイアログの「今すぐ確認」で、GitHub の最新の Release を確かめる。新しい版があればアプリ名を見出しにした確認ダイアログを出し、「更新する」を選んだときだけ Windows のインストーラーか macOS のディスクイメージ (DMG) を取得し、検証して適用し、アプリを再起動する。
 
 | 役割 | ファイル |
 |------|------|
@@ -35,7 +35,7 @@ sequenceDiagram
     GH-->>U: redirect to the tag, then latest.json
     U-->>S: newer version or None
     S-->>UI: available, version
-    UI->>UI: window.confirm (OK or Cancel)
+    UI->>UI: 更新の確認 (更新する / キャンセル)
     UI->>S: POST /update/install with the version
     S->>U: Updater.install(version)
     U->>GH: GET the installer (https only)

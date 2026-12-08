@@ -197,7 +197,7 @@ graph LR
     src --> s_build["build.py<br>利用側のビルド (App、main()): 同梱する素材、PyInstaller、Inno Setup / DMG。<br>利用側の build.py が自分の名前を渡す"]
     src --> s_icons["icons.py<br>利用側の build_assets/icon_draft.svg から icon.ico / icon.png / icon.iconset を作る<br>(python -m analyze_common.icons)"]
     src --> s_server["server.py<br>GuiServer、上限の CACHE_MAX_ENTRIES と MAX_TRACKS、GuiHandler: GUI のサーバーが共有するリクエストの処理 (Host / Content-Type の検査、/common/*、/browse、<br>/save-image、/settings、/update/*、JSON と NDJSON の応答)、ClientDisconnected"]
-    src --> s_win["window.py<br>OS ごとのプロセスの設定: set_app_user_model_id() (Windows)、run_atexit_on_app_quit() (macOS)"]
+    src --> s_win["window.py<br>OS ごとのプロセスとウィンドウの設定: set_app_user_model_id() と<br>centered_window_position() (Windows)、run_atexit_on_app_quit() (macOS)"]
     src --> s_tmp["tempdirs.py<br>InstanceLock、sweep_orphan_tempdirs(): プログラムのどのインスタンスが動いているかと、<br>強制終了されたインスタンスが残した一時フォルダーの掃除"]
     src --> s_set["settings.py<br>SettingsStore、settings_dir(): OS ごとのユーザー設定ファイル (JSON)"]
     src --> s_ui["ui_settings.py<br>UiSettings: テーマと言語の設定 (値の検証、ウィンドウの背景色、<br>ページへ渡すスクリプト)、show_window_color_until_paint()"]
@@ -235,7 +235,7 @@ graph LR
     t --> t_build["test_build.py<br>App が導く名前、パッケージから読む版と mutex、<br>Inno Setup / create-dmg の引数、それぞれのフラグが走らせるステップ"]
     t --> t_icons["test_icons.py<br>icons.py が作る大きさとファイル (resvg-py と Pillow は偽物)"]
     t --> t_server["test_server.py<br>偽の利用側の状態を持つローカルのサーバーの上の GuiHandler"]
-    t --> t_win["test_window.py<br>偽の ctypes での Windows のプロセスの設定。偽の Cocoa のモジュールでの macOS の Quit と、<br>macOS では実際の terminate:"]
+    t --> t_win["test_window.py<br>偽の ctypes での Windows のプロセスの設定とウィンドウの位置と、Windows では実際のディスプレイ。<br>偽の Cocoa のモジュールでの macOS の Quit と、macOS では実際の terminate:"]
     t --> t_tmp["test_tempdirs.py<br>動いているインスタンスのロックを実際のプロセスをまたいで確かめ、それを読む掃除も確かめる"]
     t --> t_web["test_web.py"]
 ```
@@ -282,6 +282,7 @@ graph LR
 | `MAX_TRACKS` | server | 利用側の GUI の比較が持つトラックの数 (`web/ui.js` の `window.MAX_TRACKS` は写しで、`tests/test_web.py` が一致を確かめる) |
 | `ClientDisconnected` | server | NDJSON のストリームの途中でクライアントが接続を閉じたとき、`GuiHandler._send_event()` が上げる |
 | `set_app_user_model_id()` | window | Windows: プロセスの AppUserModelID を設定する (タスクバーに EXE のアイコンが出る) |
+| `centered_window_position()` | window | Windows: 決まった大きさのウィンドウを、主ディスプレイの作業領域の中央に置く、`webview.create_window()` の `x` と `y`。他の OS では `(None, None)` |
 | `run_atexit_on_app_quit()` | window | macOS: アプリが `terminate:` (Quit のメニュー項目、Cmd+Q、ログアウト) で終わるときに、atexit の関数を走らせる |
 | `InstanceLock` | tempdirs | `release()`、`with` ブロックの終わり、プロセスの終わりのいずれかまで、このプロセスをプログラムの動いているインスタンスとして示す |
 | `sweep_orphan_tempdirs()` | tempdirs | プログラムのほかのインスタンスが動いていなければ、強制終了されたプロセスが残した一時フォルダーを消す |
@@ -344,6 +345,7 @@ subprocess は `LC_ALL=C` で走らせる。ロケールごとの翻訳 ("Dunkel
 - `finish()` は、応答を終えてから、クライアントがまだ送ってくるものを、クライアントが閉じるか `_LINGER_SEC` がたつまで読む。ハンドラーは、自分が読まないリクエストの本文が届く前に答えることがある (`/browse`、`/update/status`、`/update/check`、利用側の `/load`、断ったリクエストの全部)。閉じたソケットに本文が届くと接続が reset され、まだ応答を読んでいないクライアントから応答を奪うことがある
 - `window.py`: `run_atexit_on_app_quit()` は、macOS の外では何もしない。利用側が `main()` から呼ぶ。pywebview の Quit のメニュー項目のアクションは `terminate:` で、AppKit は C の `exit()` でプロセスを終わらせる。そのためインタープリターは終了の処理をせず、atexit の関数も `TemporaryDirectory` のファイナライザーも走らない。最後のウィンドウを閉じたときは `webview.start()` から戻るので、それらは走る。この関数は `NSApplicationWillTerminateNotification` を監視して `atexit._run_exitfuncs()` を呼ぶ。`atexit._run_exitfuncs()` は、それぞれの関数を 1 回ずつ走らせる。その前に `faulthandler.dump_traceback_later(_QUIT_LIMIT_SEC, file=2, exit=True)` を仕掛ける。このスレッドは GIL を必要としない: 制限の時点でまだ動いているプロセスは、atexit の関数の中でも C の `exit()` の中でも、全部のスレッドのスタックをファイルディスクリプター 2 に書き、終了コード 1 で終わる。`tests/test_window.py` は、macOS で実際の `terminate:` を、この関数がある場合と無い場合、そしてそれぞれの場所で止まった場合について走らせる
 - `window.py`: `set_app_user_model_id()` は、Windows の外では何もしない。利用側が `main()` から呼ぶ。WebView2 の `AllowExternalDrop` (ファイルをドロップできるかどうか) は既定の true のままにするので、ページのドロップのハンドラーが、ドロップされたファイルを受け取る。pywebview (6.2.1) 自身が、WebView2 のスワイプでのナビゲーションを切る
+- `window.py`: `centered_window_position(width, height)` は、Windows の外では `(None, None)` を返す。そのため利用側は、どの OS でも、結果を `webview.create_window()` の `x` と `y` に渡す。`x` と `y` が無いとき、Windows の pywebview (6.2.1) は、ウィンドウのハンドルを読んだ後に `StartPosition = CenterScreen` を設定し、ウィンドウは起動のたびに違う位置に開く: 2560x1440 のディスプレイで 1200x900 のウィンドウを測ると、表示倍率 100% では (26, 26)、(104, 104)、(182, 182) で、150% ではウィンドウの下の端が作業領域 (タスクバーを除いたディスプレイ) より 87、201、11 px 下にあった。`create_window()` は、`x` と `y` を倍率 100% でのピクセルで受け取り、ウィンドウの倍率を掛ける。この関数は、作業領域を `SystemParametersInfoW(SPI_GETWORKAREA)` で読み、`GetDpiForSystem() / 96` で割る: DPI を認識しないプロセスには、既に割られた作業領域と DPI 96 が見え、システムの DPI を認識するプロセスには、どちらも実際のピクセルで見え、どちらも同じ結果になる。同じディスプレイで、100% では `(680, 246)`、150% では `(253, 6)` を返し、150% ではウィンドウの下の端が作業領域の 18 px 内側にあった。作業領域より大きいウィンドウは、作業領域の左か上の端から始まる。作業領域は主ディスプレイのもので、2 枚目のディスプレイと、100% と 150% 以外の倍率は測っていない
 
 ### Shared frontend scripts (web)
 

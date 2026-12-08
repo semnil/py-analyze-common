@@ -197,7 +197,7 @@ graph LR
     src --> s_build["build.py<br>the consumer's build (App, main()): bundled assets, PyInstaller, Inno Setup / DMG;<br>the consumer's build.py passes its names"]
     src --> s_icons["icons.py<br>icon.ico / icon.png / icon.iconset from the consumer's build_assets/icon_draft.svg<br>(python -m analyze_common.icons)"]
     src --> s_server["server.py<br>GuiServer, the limits CACHE_MAX_ENTRIES and MAX_TRACKS, and GuiHandler: the GUI servers' shared request handling (Host / Content-Type checks, /common/*, /browse,<br>/save-image, /settings, /update/*, JSON and NDJSON answers), ClientDisconnected"]
-    src --> s_win["window.py<br>process setup for one OS: set_app_user_model_id() (Windows), run_atexit_on_app_quit() (macOS)"]
+    src --> s_win["window.py<br>setup of the process and the window for one OS: set_app_user_model_id() and<br>centered_window_position() (Windows), run_atexit_on_app_quit() (macOS)"]
     src --> s_tmp["tempdirs.py<br>InstanceLock, sweep_orphan_tempdirs(): which instances of a program run,<br>and the sweep of the temp folders a killed one left behind"]
     src --> s_set["settings.py<br>SettingsStore, settings_dir(): per-OS user settings file (JSON)"]
     src --> s_ui["ui_settings.py<br>UiSettings: theme and language settings (value validation, window background color,<br>script handed to the page), show_window_color_until_paint()"]
@@ -235,7 +235,7 @@ graph LR
     t --> t_build["test_build.py<br>the names App derives, the version and mutex read from the package,<br>the Inno Setup / create-dmg arguments, the steps each flag runs"]
     t --> t_icons["test_icons.py<br>the sizes and files icons.py renders (resvg-py and Pillow faked)"]
     t --> t_server["test_server.py<br>GuiHandler on a local server with a fake consumer state"]
-    t --> t_win["test_window.py<br>the Windows process setup with faked ctypes; the macOS Quit with faked Cocoa modules<br>and, on macOS, a real terminate:"]
+    t --> t_win["test_window.py<br>the Windows process setup and window position with faked ctypes and, on Windows, the real display;<br>the macOS Quit with faked Cocoa modules and, on macOS, a real terminate:"]
     t --> t_tmp["test_tempdirs.py<br>the lock of a running instance across real processes, and the sweep that reads it"]
     t --> t_web["test_web.py"]
 ```
@@ -282,6 +282,7 @@ graph LR
 | `MAX_TRACKS` | server | how many tracks a comparison in the consumer's GUI holds (`window.MAX_TRACKS` in `web/ui.js` is a mirror, and `tests/test_web.py` checks that they match) |
 | `ClientDisconnected` | server | raised by `GuiHandler._send_event()` when the client closed the connection during an NDJSON stream |
 | `set_app_user_model_id()` | window | Windows: sets the process's AppUserModelID (the taskbar shows the EXE's icon) |
+| `centered_window_position()` | window | Windows: the `x` and `y` of `webview.create_window()` that put a window of a given size in the middle of the primary display's work area; `(None, None)` on the other OSes |
 | `run_atexit_on_app_quit()` | window | macOS: runs the atexit functions when the app quits through `terminate:` (the Quit menu item, Cmd+Q, logging out) |
 | `InstanceLock` | tempdirs | marks this process as a running instance of a program until `release()`, the end of a `with` block or the end of the process |
 | `sweep_orphan_tempdirs()` | tempdirs | removes the temp folders a killed process left behind, unless another instance of the program runs |
@@ -344,6 +345,7 @@ The consumer's `AnalyzeHandler` extends `GuiHandler`: it sets `frontend_dir`, `s
 - `finish()` ends the response, then reads what the client still sends until it closes or `_LINGER_SEC` passes. A handler can answer before the request body it does not read has arrived (`/browse`, `/update/status`, `/update/check`, the consumers' `/load`, and any refused request). A body that reaches a closed socket resets the connection, which can take the response from a client that has not read it yet
 - `window.py`: `run_atexit_on_app_quit()` does nothing outside macOS; the consumer calls it from `main()`. pywebview's Quit menu item has the action `terminate:`, and AppKit ends the process with C's `exit()`, so the interpreter does not finish and neither the atexit functions nor the finalizers of a `TemporaryDirectory` run; closing the last window returns from `webview.start()` and they do run. The function observes `NSApplicationWillTerminateNotification` and calls `atexit._run_exitfuncs()`, which runs each function once. Before that it arms `faulthandler.dump_traceback_later(_QUIT_LIMIT_SEC, file=2, exit=True)`, whose thread needs no GIL: a process still running at the limit, in an atexit function or in C's `exit()`, writes every thread's stack to file descriptor 2 and ends with exit code 1. `tests/test_window.py` runs a real `terminate:` on macOS, with and without it, and stalled in each of those places
 - `window.py`: `set_app_user_model_id()` does nothing outside Windows; the consumer calls it from `main()`. WebView2's `AllowExternalDrop` (whether files can be dropped into it) is left at its default, true, so the page's drop handler receives dropped files; pywebview (6.2.1) itself turns off WebView2's swipe navigation
+- `window.py`: `centered_window_position(width, height)` returns `(None, None)` outside Windows, so a consumer passes the result as `x` and `y` of `webview.create_window()` on every OS. Without `x` and `y`, pywebview (6.2.1) on Windows sets `StartPosition = CenterScreen` after it has read the window's handle, and the window opens at a position that changes from launch to launch: measured with a 1200x900 window on a 2560x1440 display, (26, 26), (104, 104) and (182, 182) at a display scale of 100%, and at 150% the lower edge of the window was 87, 201 and 11 px below the work area (the display without the taskbar). `create_window()` takes `x` and `y` in pixels at a scale of 100% and multiplies them by the window's scale. The function reads the work area with `SystemParametersInfoW(SPI_GETWORKAREA)` and divides it by `GetDpiForSystem() / 96`: a process that is not DPI aware sees the work area already divided and a DPI of 96, a system DPI aware one sees both in physical pixels, and both get the same result. The same display gave `(680, 246)` at 100% and `(253, 6)` at 150%, where the window's lower edge was 18 px inside the work area. A window larger than the work area starts at the work area's left or top edge. The work area is the primary display's; a second display and scales other than 100% and 150% are not measured
 
 ### Shared frontend scripts (web)
 

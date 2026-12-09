@@ -58,6 +58,14 @@ class TestCommonCss:
         for consumer in (".input-bar #url-input", ".input-bar input"):
             assert _specificity(field) > _specificity(consumer), consumer
 
+    def test_a_tooltip_is_narrowed_to_the_page_without_its_scrollbar(self):
+        """A fixed box's 100% leaves out the vertical scrollbar; 100vw counts it."""
+        css = re.sub(r"/\*.*?\*/", "", COMMON_CSS.read_text(encoding="utf-8"), flags=re.S)
+        block = re.search(r"^\.tip-popup \{(.*?)^\}", css, re.S | re.M).group(1)
+        assert "position: fixed;" in block
+        assert "max-width: min(300px, calc(100% - 16px));" in block
+        assert "vw" not in block
+
     def test_file_ships_next_to_module(self):
         assert COMMON_CSS.parent == WEB_DIR
         assert COMMON_CSS.is_file()
@@ -177,6 +185,20 @@ class TestSharedScripts:
         for path in (BOOT_JS, I18N_JS, UI_JS):
             assert path.parent == WEB_DIR
             assert path.is_file()
+
+    def test_a_tooltip_ends_inside_the_page_clear_of_its_scrollbars(self):
+        from analyze_common import UI_JS
+        body = re.search(r"^function _showTip\(anchor, text\) \{\n(.*?)^\}$",
+                         UI_JS.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL).group(1)
+        assert "innerWidth" not in body and "innerHeight" not in body
+        # Placed by its drawn size, and its left edge is kept last, so a popup
+        # wider than the page ends past the right edge rather than the left.
+        assert "var tw = _tipEl.offsetWidth, th = _tipEl.offsetHeight;" in body
+        assert re.search(r"var right = document\.documentElement\.clientWidth;\n\s*"
+                         r"var bottom = document\.documentElement\.clientHeight;\n\s*"
+                         r"if \(left \+ tw > right - 4\) left = right - tw - 4;\n\s*"
+                         r"if \(left < 4\) left = 4;\n\s*"
+                         r"if \(top \+ th > bottom - 4\) top = r\.top - th - 6;\n", body)
 
     def test_a_redraw_puts_the_page_back_at_the_scroll_position_it_read_before(self):
         from analyze_common import UI_JS

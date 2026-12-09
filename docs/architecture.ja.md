@@ -142,6 +142,7 @@ graph LR
 
 - ポップアップは `role="tooltip"` を持ち、`aria-describedby` で元の要素と結び付く
 - `mouseenter` と `focus` で出し、`mouseleave` と `blur` で消す
+- 元の要素の下の中央に出し、ページの幅 (`document.documentElement.clientWidth`。縦のスクロールバーの幅を含まない) の右端から 4 px 内側で終わるように左へ寄せる。ウィンドウの下端まで 4 px 未満で終わるときは、元の要素の上に出す
 - Escape で消える (それぞれの `main.js` の `keydown` のハンドラー。かな漢字変換などの入力の途中は何もしない)
 
 ### Error line

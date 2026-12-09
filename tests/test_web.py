@@ -178,13 +178,15 @@ class TestSharedScripts:
             assert path.parent == WEB_DIR
             assert path.is_file()
 
-    def test_a_tooltip_ends_inside_the_page_left_of_the_scrollbar(self):
+    def test_a_tooltip_ends_inside_the_page_clear_of_its_scrollbars(self):
         from analyze_common import UI_JS
         body = re.search(r"^function _showTip\(anchor, text\) \{\n(.*?)^\}$",
                          UI_JS.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL).group(1)
-        assert "innerWidth" not in body
+        assert "innerWidth" not in body and "innerHeight" not in body
         assert re.search(r"var right = document\.documentElement\.clientWidth;\n\s*"
-                         r"if \(left \+ tw > right - 4\) left = right - tw - 4;\n", body)
+                         r"var bottom = document\.documentElement\.clientHeight;\n\s*"
+                         r"if \(left \+ tw > right - 4\) left = right - tw - 4;\n\s*"
+                         r"if \(top \+ th > bottom - 4\) top = r\.top - th - 6;\n", body)
 
     def test_a_redraw_puts_the_page_back_at_the_scroll_position_it_read_before(self):
         from analyze_common import UI_JS

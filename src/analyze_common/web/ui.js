@@ -330,10 +330,11 @@ function _showTip(anchor, text) {
     var left = r.left + r.width / 2 - tw / 2;
     var top = r.bottom + 6;
     if (left < 4) left = 4;
-    // The page's width without the vertical scrollbar.
+    // The page's width and height without its scrollbars.
     var right = document.documentElement.clientWidth;
+    var bottom = document.documentElement.clientHeight;
     if (left + tw > right - 4) left = right - tw - 4;
-    if (top + th > window.innerHeight - 4) top = r.top - th - 6;
+    if (top + th > bottom - 4) top = r.top - th - 6;
     _tipEl.style.left = left + "px";
     _tipEl.style.top = top + "px";
   }, 200);

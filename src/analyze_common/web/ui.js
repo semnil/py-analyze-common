@@ -326,14 +326,15 @@ function _showTip(anchor, text) {
     _tipEl.textContent = text;
     document.body.appendChild(_tipEl);
     var r = anchor.getBoundingClientRect();
-    var tw = 300, th = _tipEl.offsetHeight;
+    // The popup's size as drawn: common.css narrows it on a narrow page.
+    var tw = _tipEl.offsetWidth, th = _tipEl.offsetHeight;
     var left = r.left + r.width / 2 - tw / 2;
     var top = r.bottom + 6;
-    if (left < 4) left = 4;
     // The page's width and height without its scrollbars.
     var right = document.documentElement.clientWidth;
     var bottom = document.documentElement.clientHeight;
     if (left + tw > right - 4) left = right - tw - 4;
+    if (left < 4) left = 4;
     if (top + th > bottom - 4) top = r.top - th - 6;
     _tipEl.style.left = left + "px";
     _tipEl.style.top = top + "px";

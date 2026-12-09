@@ -142,7 +142,8 @@ graph LR
 
 - The popup has `role="tooltip"` and is tied to its element with `aria-describedby`
 - It shows on `mouseenter` and `focus`, and hides on `mouseleave` and `blur`
-- It is centred under its element and moved left to end 4 px inside the page's width (`document.documentElement.clientWidth`, which leaves out the vertical scrollbar). It opens above the element when it would end less than 4 px above the bottom of the page's height (`document.documentElement.clientHeight`, which leaves out a horizontal scrollbar)
+- It is 300 px wide, and on a page narrower than 316 px as wide as the page less 16 px (`.tip-popup` in `common.css`; the page's width there leaves out the vertical scrollbar)
+- It is centred under its element and moved left to end 4 px inside the page's width (`document.documentElement.clientWidth`, which leaves out the vertical scrollbar), but its left edge stays at least 4 px inside the page. It opens above the element when it would end less than 4 px above the bottom of the page's height (`document.documentElement.clientHeight`, which leaves out a horizontal scrollbar)
 - Escape hides it (the `keydown` handler of each `main.js`, which does nothing during an input method's composition)
 
 ### Error line

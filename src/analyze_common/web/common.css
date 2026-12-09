@@ -491,7 +491,8 @@ label.settings-row { cursor: pointer; }
   line-height: 1.6;
   white-space: normal;
   width: 300px;
-  max-width: min(300px, calc(100vw - 16px));
+  /* 100% of a fixed box is the page's width without the vertical scrollbar; 100vw counts it */
+  max-width: min(300px, calc(100% - 16px));
   text-align: left;
   z-index: 9999;
   pointer-events: none;

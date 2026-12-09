@@ -29,7 +29,7 @@ from analyze_common.update import (
     hold_instance_mutex,
 )
 from analyze_common.web import BOOT_JS, COMMON_CSS, I18N_JS, SETTINGS_JS, UI_JS, UPDATE_JS
-from analyze_common.window import run_atexit_on_app_quit, set_app_user_model_id
+from analyze_common.window import centered_window_position, run_atexit_on_app_quit, set_app_user_model_id
 
 __all__ = [
     "BOOT_JS",
@@ -54,6 +54,7 @@ __all__ = [
     "UpdateConfig",
     "UpdateError",
     "Updater",
+    "centered_window_position",
     "compute_middle",
     "download_audio",
     "ffmpeg_kwargs",

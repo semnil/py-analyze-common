@@ -25,7 +25,7 @@ analyze-loudness / analyze-spectrum (以下 consumer) で共有するユーテ�
 - `update_manifest.py` — 継続的インテグレーション (CI) で `latest.json` を作って署名するコマンドラインツール (CLI) (`python -m analyze_common.update_manifest sign | public-key`)。署名は `openssl pkeyutl -rawin`
 - `ffmpeg_release.py` — 同梱する ffmpeg / ffprobe の固定値 (consumer の `build_assets/ffmpeg.json`) の読み書き、semnil/ffmpeg-macos-build のリリース (macOS) と BtbN/FFmpeg-Builds (Windows) からの取得と SHA256 の照合、新しいビルドの検出 (`python -m analyze_common.ffmpeg_release detect`)
 - `server.py` — 両 GUI が起動する HTTP サーバー `GuiServer`、両 GUI が共有する上限 `CACHE_MAX_ENTRIES` と `MAX_TRACKS`、両 GUI のサーバーが共有するリクエスト処理 `GuiHandler` (Host と Content-Type の検査、`/common/*`、`/browse`、`/save-image`、`/settings`、`/update/*`、JSON と改行区切りの JSON (NDJSON) の応答)。consumer のハンドラーはこれを継承して自分の状態とエンドポイントを足す
-- `window.py` — OS ごとのプロセスの設定: Windows では AppUserModelID (`set_app_user_model_id()`)。タスクバーに EXE のアイコンが出る。macOS では Quit のときに atexit の関数を走らせる (`run_atexit_on_app_quit()`)
+- `window.py` — OS ごとのプロセスとウィンドウの設定: Windows では AppUserModelID (`set_app_user_model_id()`)。タスクバーに EXE のアイコンが出る。ウィンドウを作業領域の中央に置く位置 (`centered_window_position()`) も Windows で返す。macOS では Quit のときに atexit の関数を走らせる (`run_atexit_on_app_quit()`)
 - `tempdirs.py` — プロセスをプログラムの動作中のインスタンスとして示す `InstanceLock` と、強制終了されたプロセスが残した一時フォルダーを、他のインスタンスが動いていなければ消す `sweep_orphan_tempdirs()`
 - `network.py` — 接続に失敗したとき、試した全てのアドレスとそれぞれのエラーを示す HTTPS の取得 (`urlopen()`、`HTTPSHandler`、接続できなかったときの `ConnectError`)。`ffmpeg_release.py`、`update.py`、`build.py` はこれを通して取得する
 - `build.py` — consumer のビルド: 同梱する素材 (deno、ffmpeg / ffprobe、uPlot) の取得、uPlot と `checksums.json` の照合、PyInstaller、Inno Setup のインストーラーとディスクイメージ (DMG)。consumer の `build.py` は自分の名前 (`App`) を `main()` に渡す

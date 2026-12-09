@@ -20,6 +20,67 @@ def test_sets_the_app_user_model_id_on_windows_only(monkeypatch):
     assert ids == ["com.example.app"]
 
 
+def _fake_display(monkeypatch, work_area, dpi, read_ok=1):
+    """Windows whose primary display has ``work_area`` (left, top, right, bottom) and whose system DPI is ``dpi``,
+    both as the process sees them."""
+    def system_parameters_info(action, _param, pointer, _flags):
+        assert action == 0x0030
+        rect = pointer._obj
+        rect.left, rect.top, rect.right, rect.bottom = work_area
+        return read_ok
+
+    user32 = types.SimpleNamespace(SystemParametersInfoW=system_parameters_info, GetDpiForSystem=lambda: dpi)
+    monkeypatch.setattr(ctypes, "windll", types.SimpleNamespace(user32=user32), raising=False)
+    monkeypatch.setattr(window.sys, "platform", "win32")
+
+
+@pytest.mark.parametrize("work_area, dpi, expected", [
+    ((0, 0, 2560, 1392), 96, (680, 246)),   # 100%
+    ((0, 0, 1707, 912), 96, (253, 6)),      # 150%, seen by a process that is not DPI aware
+    ((0, 0, 2560, 1368), 144, (253, 6)),    # 150%, seen by a system DPI aware process
+    ((60, 40, 2560, 1440), 96, (710, 290)),  # taskbars at the left and at the top
+    ((90, 60, 3840, 2160), 144, (710, 290)),  # the same at 150%, seen by a system DPI aware process
+    ((0, 0, 1463, 781), 96, (131, 0)),      # lower than the window
+    ((0, 0, 1000, 1392), 96, (0, 246)),     # narrower than the window
+    ((60, 40, 1000, 700), 96, (60, 40)),    # lower and narrower, with taskbars at the left and at the top
+])
+def test_centres_the_window_in_the_work_area_on_windows(monkeypatch, work_area, dpi, expected):
+    _fake_display(monkeypatch, work_area, dpi)
+    assert window.centered_window_position(1200, 900) == expected
+
+
+def test_gives_no_window_position_outside_windows(monkeypatch):
+    _fake_display(monkeypatch, (0, 0, 2560, 1392), 96)
+    for platform in ("darwin", "linux"):
+        monkeypatch.setattr(window.sys, "platform", platform)
+        assert window.centered_window_position(1200, 900) == (None, None)
+
+
+def test_gives_no_window_position_when_windows_gives_no_work_area(monkeypatch, capsys):
+    _fake_display(monkeypatch, (0, 0, 2560, 1392), 96, read_ok=0)
+    assert window.centered_window_position(1200, 900) == (None, None)
+    assert "work area" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="reads the real display")
+def test_the_real_display_gives_a_window_position():
+    left, top = _work_area_origin()
+    assert window.centered_window_position(10 ** 6, 10 ** 6) == (left, top)
+    x, y = window.centered_window_position(200, 100)
+    assert x >= left and y >= top
+
+
+def _work_area_origin():
+    """The left and top of the primary display's work area, in pixels at a display scale of 100%."""
+    class Rect(ctypes.Structure):
+        _fields_ = [(name, ctypes.c_long) for name in ("left", "top", "right", "bottom")]
+
+    work = Rect()
+    ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(work), 0)
+    scale = ctypes.windll.user32.GetDpiForSystem() / 96
+    return int(work.left / scale), int(work.top / scale)
+
+
 def _fake_cocoa(monkeypatch, add_observer):
     center = types.SimpleNamespace(addObserverForName_object_queue_usingBlock_=add_observer)
     foundation = types.SimpleNamespace(NSNotificationCenter=types.SimpleNamespace(defaultCenter=lambda: center))

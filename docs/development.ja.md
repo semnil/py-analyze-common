@@ -20,7 +20,7 @@ analyze-loudness と analyze-spectrum (利用側) が、このライブラリと
 2. `git ls-tree <commit> vendor/py-analyze-common` でそのコミットの submodule の固定値を読み、その位置で py-analyze-common の detached な worktree を作り、`<dir>/vendor/py-analyze-common` をその worktree への symlink にする
 3. `<dir>` から `PYTHONPATH=src <主チェックアウト>/.venv/bin/python -m pytest` を走らせる。`PYTHONPATH=src` が無いと、`.venv` の editable install が、そのコミットのものではなく主チェックアウトのパッケージを import する。`<package>.__file__` と `analyze_common.__file__` を 1 回表示して、どちらも `<dir>` の下から来ていることを確かめる
 
-analyze-loudness の `pyproject.toml` には `testpaths` が無いので、`<dir>` からの走行は `vendor/py-analyze-common` の下のテストも集め、件数が多くなる。analyze-spectrum の `testpaths` は `["tests"]`。rebase したブランチは走らせ直す。
+対象コミットの `pyproject.toml` で `testpaths` を確認する。`testpaths = ["tests"]` があれば、上のコマンドはアプリの `tests/` にあるテストを集める。この設定がないと、pytest は `vendor/py-analyze-common/` の下のテストも集めることがある。どのテストを集めるかは、上のコマンドに `--collect-only -q` を付けて確かめる。rebase の後はテストを走らせ直す。
 
 ## Probing the real app on macOS
 

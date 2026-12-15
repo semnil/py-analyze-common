@@ -20,7 +20,7 @@ Test results for each commit of a pull request (for its body) come from a tree t
 2. Read the commit's submodule pointer with `git ls-tree <commit> vendor/py-analyze-common`, make a detached py-analyze-common worktree at it, and symlink `<dir>/vendor/py-analyze-common` to that worktree
 3. Run `PYTHONPATH=src <main checkout>/.venv/bin/python -m pytest` from `<dir>`. Without `PYTHONPATH=src` the `.venv`'s editable install imports the main checkout's package, not the commit's. Print `<package>.__file__` and `analyze_common.__file__` once to confirm that both come from under `<dir>`
 
-analyze-loudness sets no `testpaths` in its `pyproject.toml`, so a run from `<dir>` also collects the tests under `vendor/py-analyze-common` and its counts are larger; analyze-spectrum's `testpaths` is `["tests"]`. A rebased branch needs the runs again.
+Check `testpaths` in the commit's `pyproject.toml`. With `testpaths = ["tests"]`, the command above collects the consumer's tests under `tests/`. Without that setting, pytest can also collect tests under `vendor/py-analyze-common/`. To check which tests it collects, add `--collect-only -q` to the command. Run the tests again after a rebase.
 
 ## Probing the real app on macOS
 

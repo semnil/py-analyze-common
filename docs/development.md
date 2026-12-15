@@ -58,7 +58,7 @@ CI (`.github/workflows/ci.yml`) runs on PRs and on pushes to main: its matrix ru
 
 GitHub allows reruns for 30 days after the initial run. If GitHub cannot assign a runner to `test-macos`, use `gh run rerun <run-id> --failed`. GitHub reruns the failed jobs and their dependents, including `coverage`. When Ubuntu and Windows have passed, `coverage` reuses their reports alongside the new macOS report.
 
-GitHub Actions keeps the report artifacts for 90 days (`retention-days` in `.github/workflows/ci.yml`). Codecov accepts reports up to 90 days old (`codecov.max_report_age` in `.github/codecov.yml`), measured from the `timestamp` that coverage.py writes into each XML file. Both limits cover the full rerun window.
+GitHub Actions keeps the report artifacts for 90 days (`retention-days` in `.github/workflows/ci.yml`). Codecov compares the `timestamp` that coverage.py writes into each XML file with a cutoff of 90 days ago (`codecov.max_report_age: '90d ago'` in `.github/codecov.yml`). Both limits cover the full rerun window.
 
 ## Patch release for an ffmpeg update
 

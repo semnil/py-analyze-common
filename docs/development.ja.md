@@ -58,7 +58,7 @@ CI (`.github/workflows/ci.yml`) は、プルリクエストと main への push 
 
 GitHub では、初回の実行から 30 日間は再実行できる。`test-macos` にランナー（ジョブを実行するマシン）が割り当てられなかったときは、`gh run rerun <run-id> --failed` を使う。GitHub は失敗したジョブと、その結果を待つ `coverage` などのジョブを再実行する。Ubuntu と Windows が成功済みなら、`coverage` はその 2 つのレポートを再利用し、macOS の新しいレポートと一緒に送る。
 
-GitHub Actions はレポートを成果物として 90 日間保存する（`.github/workflows/ci.yml` の `retention-days`）。Codecov は、coverage.py が各 XML ファイルの `timestamp` に書いた生成時刻から 90 日以内のレポートを受け付ける（`.github/codecov.yml` の `codecov.max_report_age`）。どちらの期限も、GitHub で再実行できる期間をすべて含む。
+GitHub Actions はレポートを成果物として 90 日間保存する（`.github/workflows/ci.yml` の `retention-days`）。Codecov は、coverage.py が各 XML ファイルの `timestamp` に書いた生成時刻を 90 日前の日付と比べる（`.github/codecov.yml` の `codecov.max_report_age: '90d ago'`）。どちらの期限も、GitHub で再実行できる期間をすべて含む。
 
 ## Patch release for an ffmpeg update
 

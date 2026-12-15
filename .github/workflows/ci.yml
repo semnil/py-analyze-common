@@ -58,7 +58,7 @@ jobs:
           name: coverage-${{ matrix.name }}
           path: coverage.xml
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 90
 
   # tempdirs.py has a lock of its own on Windows, which only a real process there can hold and release.
   test-tempdirs-windows:
@@ -90,7 +90,7 @@ jobs:
           name: coverage-test-tempdirs-windows
           path: coverage.xml
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 90
 
   # Every report a commit gets is uploaded to Codecov from here, after the jobs that produce them have all
   # finished, and Codecov holds its statuses until that many uploads have arrived (`codecov.notify.after_n_builds`

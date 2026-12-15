@@ -4,3 +4,6 @@
 codecov:
   notify:
     after_n_builds: 3
+  # Match artifact retention in ci.yml so reruns can reuse reports from successful jobs.
+  # Codecov compares the XML timestamp with a date. Without "ago", the cutoff is in the future.
+  max_report_age: '90d ago'

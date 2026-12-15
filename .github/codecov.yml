@@ -4,3 +4,5 @@
 codecov:
   notify:
     after_n_builds: 3
+  # A rerun of failed jobs reuses the XML from jobs that passed. Match their artifact retention in ci.yml.
+  max_report_age: '90d'

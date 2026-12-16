@@ -166,7 +166,7 @@ graph LR
     root --> ght[".github/tests/"]
     ght --> ght_am["dependabot-auto-merge-test.sh<br>dependabot-auto-merge.yml がどのプルリクエストでも走り、ステップだけが Dependabot のプルリクエストに限られること、<br>そのステップがどの更新とコミット (作者、数、最後のコミットが head か、誰がコミットしたか、<br>署名が検証済みか) に自動マージを予約し、または外すかを、偽の gh で確かめるテスト"]
     root --> wf[".github/workflows/"]
-    wf --> wf_ci["ci.yml<br>プルリクエストと main への push で、Ubuntu と macOS の pytest をカバレッジ付きで走らせ<br>(main の必須チェック test と test-macos)、Windows で tests/test_tempdirs.py を走らせる。<br>ジョブ coverage は、3 つの coverage.xml がそろってから Codecov へ送る<br>(Codecov がそれらから報告する codecov/project は main の必須チェック)"]
+    wf --> wf_ci["ci.yml<br>プルリクエストと main への push で、Ubuntu と macOS の pytest をカバレッジ付きで走らせる<br>(main の必須チェック test と test-macos)。<br>Windows では一時フォルダー、子プロセスの起動設定、ウィンドウの位置を確かめる。<br>ジョブ coverage は、3 つの coverage.xml がそろってから Codecov へ送る<br>(Codecov がそれらから報告する codecov/project は main の必須チェック)"]
     wf --> wf_amt["dependabot-auto-merge-test.yml<br>そのスクリプトか dependabot-auto-merge.yml を変えるプルリクエストと main への push で、.github/tests/dependabot-auto-merge-test.sh を走らせる"]
     wf --> wf_am["dependabot-auto-merge.yml<br>head の 1 コミットだけで、Dependabot だけが書き、<br>GitHub (web-flow) がコミットし、署名が検証済みの Dependabot のプルリクエストに自動マージを有効にする。対象は Python の依存 (uv) の更新、<br>submodule の更新、GitHub Action の semver の patch と minor の更新 (main の必須チェック auto-merge)"]
     root --> r_claude["AGENTS.md"]

@@ -54,7 +54,11 @@ analyze-loudness と analyze-spectrum (利用側) が、このライブラリと
 
 ## CI of this library
 
-CI (`.github/workflows/ci.yml`) は、プルリクエストと main への push で走る: その matrix は、Ubuntu 24.04 (`test`) と macOS 26 (`test-macos`) で、`fail-fast: false` で走る。どちらも Python 3.12 に `pip install -e . pytest pytest-cov` を入れ、`python -m pytest -q --cov --cov-report=xml` を走らせ、`coverage.xml` を artifact としてジョブ `coverage` に渡す。チェック `test` と `test-macos` は、main の必須チェックである。ジョブ `test-tempdirs-windows` は、Windows Server 2025 で `tests/test_tempdirs.py` を走らせ、同じやり方でレポートを渡す。これは main の必須チェックではない。3 つのレポートが全部そろうと、`coverage` はそれぞれを `codecov/codecov-action` で Codecov へ送る。`.github/codecov.yml` が `codecov.notify.after_n_builds: 3` を設定しているので、Codecov は、先に届いたものからではなく、3 つのレポートの全部からステータスを出す。Codecov は、同じコミットのアップロードをまとめる。このジョブの `id-token: write` によって、アップロードは GitHub の OIDC のトークンで認証できる (`use_oidc: true`) ので、リポジトリは Codecov のトークンを持たない。プルリクエストでは、アップロードの失敗が `coverage` を失敗にする (`fail_ci_if_error: true`)。main への push では、ステップの `continue-on-error` が走行を緑のままにする (.github/workflows/ci.yml:128)。`codecov/project` は main の必須チェックで、3 つのアップロードが届いてから Codecov が報告する。`codecov/patch` は必須チェックではない。
+CI (`.github/workflows/ci.yml`) は、プルリクエストと main への push で走る: その matrix は、Ubuntu 24.04 (`test`) と macOS 26 (`test-macos`) で、`fail-fast: false` で走る。どちらも Python 3.12 に `pip install -e . pytest pytest-cov` を入れ、`python -m pytest -q --cov --cov-report=xml` を走らせ、`coverage.xml` を artifact としてジョブ `coverage` に渡す。チェック `test` と `test-macos` は、main の必須チェックである。
+
+ジョブ `test-tempdirs-windows` は、Windows Server 2025 で `tests/test_tempdirs.py` と Windows 専用のテスト 2 件を走らせる。`test_windows_frozen` は配布版のアプリが子プロセスを起動するときの設定を確かめる。`test_the_real_display_gives_a_window_position` は、メイン画面の作業領域を使ってウィンドウの位置を確かめる。このジョブも同じやり方でレポートを `coverage` に渡す。main の必須チェックには含まれない。
+
+3 つのレポートが全部そろうと、`coverage` はそれぞれを `codecov/codecov-action` で Codecov へ送る。`.github/codecov.yml` が `codecov.notify.after_n_builds: 3` を設定しているので、Codecov は、先に届いたものからではなく、3 つのレポートの全部からステータスを出す。Codecov は、同じコミットのアップロードをまとめる。このジョブの `id-token: write` によって、アップロードは GitHub の OIDC のトークンで認証できる (`use_oidc: true`) ので、リポジトリは Codecov のトークンを持たない。プルリクエストでは、アップロードの失敗が `coverage` を失敗にする (`fail_ci_if_error: true`)。main への push では、ステップの `continue-on-error` が走行を緑のままにする。`codecov/project` は main の必須チェックで、3 つのアップロードが届いてから Codecov が報告する。`codecov/patch` は必須チェックではない。
 
 GitHub では、初回の実行から 30 日間は再実行できる。`test-macos` にランナー（ジョブを実行するマシン）が割り当てられなかったときは、`gh run rerun <run-id> --failed` を使う。GitHub は失敗したジョブと、その結果を待つ `coverage` などのジョブを再実行する。Ubuntu と Windows が成功済みなら、`coverage` はその 2 つのレポートを再利用し、macOS の新しいレポートと一緒に送る。
 

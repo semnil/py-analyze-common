@@ -60,7 +60,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-  # tempdirs.py has a lock of its own on Windows, which only a real process there can hold and release.
+  # Exercise Windows file locks, process startup flags and the display work area on a Windows runner.
   test-tempdirs-windows:
     name: test-tempdirs-windows
     runs-on: windows-2025
@@ -81,7 +81,11 @@ jobs:
         run: pip install -e . pytest pytest-cov
 
       - name: Run tests
-        run: python -m pytest -q --cov --cov-report=xml tests/test_tempdirs.py
+        run: >-
+          python -m pytest -v --cov --cov-report=xml
+          tests/test_tempdirs.py
+          tests/test_platform.py::TestSubprocessKwargs::test_windows_frozen
+          tests/test_window.py::test_the_real_display_gives_a_window_position
 
       # The report is uploaded to Codecov by the `coverage` job, once every report exists.
       - name: Hand over the coverage report

@@ -177,7 +177,7 @@ graph LR
     root --> docs["docs/"]
     docs --> d_up["auto-update.md<br>英語: 更新の流れ、検証するもの、署名の鍵"]
     docs --> d_up_ja["auto-update.ja.md<br>日本語"]
-    docs --> d_dev["development.md<br>英語: 利用側を worktree からテストする、コミットごとのテストの走行、macOS で実アプリを probe する、<br>このライブラリの CI、ffmpeg の更新のパッチリリース"]
+    docs --> d_dev["development.md<br>英語: 利用側を worktree からテストする、コミットごとのテストの走行、macOS で実アプリを probe する、<br>このライブラリの CI、自動のパッチリリース"]
     docs --> d_dev_ja["development.ja.md<br>日本語"]
     docs --> d_arch["architecture.md<br>英語: 2 つのアプリに共通すること (構造、GUI のエンドポイント、NDJSON、フロントエンド、ビルド、アクセシビリティ) と、<br>このライブラリのファイルの一覧、公開 API、モジュールの動き"]
     docs --> d_arch_ja["architecture.ja.md<br>日本語"]
@@ -399,7 +399,8 @@ canvas はページのフォントを引き継がないので、`ui.js` が `CHA
 - BtbN (`btbn_asset()`): `releases/tags/latest` の `ffmpeg-n{series}-latest-win64-gpl-{series}.zip`。無ければ失敗する (lgpl のビルドは使わない)
 - Windows の系列 (`windows_series()`): `latest` にリリースの系列のビルドがあればその系列、無ければ、固定値の Windows の系列からリリースの系列までの間で、`latest` にビルドがある一番新しい系列 (数として比べる。`9.10` は `9.9` より新しい)。どれも無ければ失敗する
 - `detect` (CLI): 毎回最新のリリースと BtbN の `latest` を読む。リリースの系列か、どちらかの URL か、`NOTICES.txt` の URL が固定値と違うとき (`notices` の無い固定値は、それを持つリリースと違う) は、`fetch_macos_build()` で両方の macOS のビルドを、`fetch_macos_notices()` でリリースの `NOTICES.txt` を取る。それ以外のときはダウンロードしない。macOS のビルドか Windows の系列が固定値と違うときは、新しい固定値を `--candidate` に書く。Windows の系列がリリースの系列に追いついていない間は、`BtbN/FFmpeg-Builds latest has no win64 gpl build of the <series> series; Windows bundles <series>` を stderr に出す。出力の `series` は macOS の系列、`windows_series` は Windows の系列。パッチリリースが要るかどうか (`bump`) は、`__version__` が最新の `vX.Y.Z` のタグと等しく、かつ、今回固定値が変わるか、今の固定値がそのタグでリリースした固定値と違うときに `true` になる。タグがリリースした固定値 (`released_pin()`) は、そのタグの時点の固定値のファイルにある固定値。タグにファイルが無いときは、タグの後でファイルを足した最初のコミットの固定値。どちらも無いときは、後者の比較をしない
+- `detect` の `--pyproject` (利用側の `pyproject.toml`): `__version__` が最新の `vX.Y.Z` のタグと等しく、依存 `yt-dlp==<version>` の版が、このファイルと、そのタグの時点の同じファイルとで違うときも、`bump` は `true` になる (古い版に変わったときも数える)。`yt_dlp_version` はこのファイルの版、`released_yt_dlp_version` はタグの版。どちらかの `project.dependencies` に `yt-dlp==<version>` がちょうど 1 つ無ければ失敗する (`yt_dlp_pin()`)。このオプションが無いときは、2 つの出力は空で、比べない。yt-dlp の新しい版をサーバーに問い合わせることはしない
 - `detect` の `release_sha`: `__version__` が `MAJOR.MINOR.PATCH` で、`v{version}` のタグが無いとき、HEAD の first-parent の履歴の中で、その版を入れたコミット (`pending_release()`)。利用側の `ffmpeg-watch.yml` は、版上げがマージされたのにタグができなかった状態から再開するために、そのコミットを `tag-release.yml` に渡す。それ以外のときは空
-- `detect` の終了ステータス: 取得先のホストのどのアドレスも接続を受け付けなかったとき (`network.ConnectError`。単独でも、`URLError` の `reason` としても) は 3、そのほかの失敗 (timeout と、接続の後のエラーを含む) は 1、それ以外は 0。利用側の `ffmpeg-watch.yml` は、3 のとき、別の runner で detect をもう一度走らせる ([Patch release for an ffmpeg update](../AGENTS.md#patch-release-for-an-ffmpeg-update))
+- `detect` の終了ステータス: 取得先のホストのどのアドレスも接続を受け付けなかったとき (`network.ConnectError`。単独でも、`URLError` の `reason` としても) は 3、そのほかの失敗 (timeout と、接続の後のエラーを含む) は 1、それ以外は 0。利用側の `ffmpeg-watch.yml` は、3 のとき、別の runner で detect をもう一度走らせる ([Automatic patch release](../AGENTS.md#automatic-patch-release))
 - 取得 (`_read()`: リリース、BtbN の一覧、zip の digest、ダウンロード) は、`network.urlopen()` を通る ([Fetching over HTTPS](#fetching-over-https-network))。トークンは GitHub API への 2 つの要求にだけ付け、応答が転送する先には付けない (`add_unredirected_header()`。urllib は、`add_header()` で足したヘッダーを、転送先のホストによらず転送後の要求に写す)
 - HTTP 429 を受けた `_read()` は、サーバーの `Retry-After` が示す時間だけ待って、同じ要求を 1 回だけ送り直す。値は秒数か HTTP の日時 ([RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3)) で、正しい形式かつ取得処理のタイムアウト以下のときに限る。前後の半角空白とタブは除き、HTTP の日時は 3 つの形式を受け付ける。旧形式の 2 桁の年は現在の時刻を基準に読む。`Retry-After` の重複や値の後ろの余計な文字は拒む。待つ前にエラー応答を閉じ、URL・HTTP ステータス・待ち時間を出力する。2 回目も 429、別の HTTP エラー、待ち時間の指定なし・不正・上限超過の場合は、URL・ステータス・`Retry-After` を示して失敗する。別の runner での再実行は求めない。

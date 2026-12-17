@@ -35,7 +35,7 @@ digest.  A pin of the earlier form, one top-level ``series`` for both OSes
 on both; a pin is always written in the form above.
 
     python -m analyze_common.ffmpeg_release detect --pin PIN --version-file FILE \\
-        --candidate OUT.json [--github-output FILE]
+        --candidate OUT.json [--pyproject FILE] [--github-output FILE]
 
 ``detect`` compares the pin with the latest release of
 semnil/ffmpeg-macos-build and BtbN's ``latest`` release (both through the
@@ -49,12 +49,15 @@ the app takes a patch release: when ``__version__`` equals the latest
 ``vX.Y.Z`` tag and either the pin changes now or the pin already differs from
 the one that tag released (``released_pin()``: the pin file at the tag, or,
 for a tag without it, the pin file as the first commit after the tag added
-it).  When ``__version__`` has no ``v{version}`` tag, ``release_sha`` names the
-first-parent commit that set it (``pending_release()``), so a bump that
-never got its tag can be released.  It prints ``pin_update``, ``bump``,
-``series`` (macOS), ``windows_series``, ``version``, ``next_version`` and
-``release_sha`` as ``key=value`` lines, and appends them to
-``--github-output`` when given.
+it).  With ``--pyproject``, the app's ``pyproject.toml``, it also takes one when
+the ``yt-dlp==`` pin there differs from the one at that tag, whichever of the
+two is newer.  When ``__version__`` has no ``v{version}`` tag, ``release_sha``
+names the first-parent commit that set it (``pending_release()``), so a bump
+that never got its tag can be released.  It prints ``pin_update``, ``bump``,
+``series`` (macOS), ``windows_series``, ``version``, ``next_version``,
+``yt_dlp_version`` and ``released_yt_dlp_version`` (the two yt-dlp pins, empty
+without ``--pyproject``) and ``release_sha`` as ``key=value`` lines, and appends
+them to ``--github-output`` when given.
 It exits 3 when no address of a host it fetches from accepted the connection
 (``network.ConnectError``), 1 on any other failure.
 """
@@ -68,6 +71,7 @@ import re
 import subprocess
 import sys
 import time
+import tomllib
 import urllib.error
 import urllib.request
 import zipfile
@@ -109,6 +113,7 @@ _BTBN_NAME = re.compile(r"ffmpeg-n([0-9]+\.[0-9]+)-latest-win64-[a-z]+-\1\.zip")
 _RELEASE_TAG = re.compile(r"v([0-9]+)\.([0-9]+)\.([0-9]+)")
 _RELEASE_VERSION = re.compile(r"([0-9]+)\.([0-9]+)\.([0-9]+)")
 _VERSION_LINE = re.compile(r'^__version__\s*=\s*"([^"]*)"\s*$', re.MULTILINE)
+_YT_DLP_PIN = re.compile(r"yt-dlp==([^\s;,]+)")
 
 # A release tag of semnil/ffmpeg-macos-build: v<the FFmpeg version it builds>-<build number>, the build number being
 # the digits its release workflow accepts.
@@ -476,6 +481,25 @@ def released_pin(repo, tag: str, path) -> dict | None:
     return pin_at(repo, added[-1], path) if added else None
 
 
+def yt_dlp_pin(text: str, where: str) -> str:
+    """The version in the one ``yt-dlp==<version>`` of ``project.dependencies`` in the pyproject.toml ``text``, or
+    FfmpegReleaseError naming ``where`` the text is from."""
+    try:
+        dependencies = tomllib.loads(text)["project"]["dependencies"]
+    except (ValueError, KeyError) as e:
+        raise FfmpegReleaseError(f"cannot read project.dependencies of {where}: {e!r}") from e
+    versions = [match.group(1) for match in map(_YT_DLP_PIN.fullmatch, dependencies) if match]
+    if len(versions) != 1:
+        raise FfmpegReleaseError(f"{where} has {len(versions)} yt-dlp==<version> dependencies, not 1")
+    return versions[0]
+
+
+def released_yt_dlp_pin(repo, tag: str, pyproject) -> str:
+    """The yt-dlp version the ``pyproject`` file pins at ``tag``."""
+    top, relative = _repo_path(repo, pyproject)
+    return yt_dlp_pin(_git(top, "show", f"{tag}:{relative}"), f"{relative} at {tag}")
+
+
 def _version_at(top: Path, ref: str, relative: str) -> str | None:
     if not _git(top, "ls-tree", "--name-only", ref, "--", relative).strip():
         return None
@@ -498,11 +522,13 @@ def pending_release(repo, version_file, version: str) -> str:
     return ""
 
 
-def plan(pin: dict, offer: dict, version: str, released_tag: str | None, released_pin: dict | None) -> dict:
-    """What ``detect`` reports for the pin, the page's offer and the latest release."""
+def plan(pin: dict, offer: dict, version: str, released_tag: str | None, released_pin: dict | None,
+         yt_dlp: str = "", released_yt_dlp: str = "") -> dict:
+    """What ``detect`` reports for the pin, the page's offer, the yt-dlp pin and the latest release."""
     pin_update = offer != pin
     released = released_tag is not None and released_tag == f"v{version}"
-    bump = released and (pin_update or (released_pin is not None and released_pin != pin))
+    bump = released and (pin_update or (released_pin is not None and released_pin != pin)
+                         or released_yt_dlp != yt_dlp)
     return {
         "pin_update": "true" if pin_update else "false",
         "bump": "true" if bump else "false",
@@ -510,10 +536,12 @@ def plan(pin: dict, offer: dict, version: str, released_tag: str | None, release
         "windows_series": offer["windows_x64"]["series"],
         "version": version,
         "next_version": next_patch(version) if bump else "",
+        "yt_dlp_version": yt_dlp,
+        "released_yt_dlp_version": released_yt_dlp,
     }
 
 
-def detect(pin_path, version_file, candidate_path, *, token=None,
+def detect(pin_path, version_file, candidate_path, *, pyproject=None, token=None,
            fetch_macos=None, fetch_btbn=None, fetch_build=None, fetch_notices=None) -> dict:
     fetch_macos = fetch_macos or fetch_macos_release
     fetch_btbn = fetch_btbn or fetch_btbn_latest
@@ -521,6 +549,7 @@ def detect(pin_path, version_file, candidate_path, *, token=None,
     fetch_notices = fetch_notices or fetch_macos_notices
     pin = load_pin(pin_path)
     version = read_version(version_file)
+    yt_dlp = yt_dlp_pin(Path(pyproject).read_text(encoding="utf-8"), str(pyproject)) if pyproject else ""
     offered = parse_macos_release(fetch_macos(token))
     series = offered["series"]
     release = fetch_btbn(token)
@@ -531,6 +560,7 @@ def detect(pin_path, version_file, candidate_path, *, token=None,
     repo = Path(pin_path).resolve().parent
     released_tag = latest_release_tag(repo)
     baseline = released_pin(repo, released_tag, pin_path) if released_tag else None
+    released_yt_dlp = released_yt_dlp_pin(repo, released_tag, pyproject) if pyproject and released_tag else ""
     macos = pin["macos_arm64"]
     if (macos["series"] != series or any(macos[tool]["url"] != offered[tool] for tool in TOOLS)
             or macos.get("notices", {}).get("url") != offered.get("notices")):
@@ -542,7 +572,7 @@ def detect(pin_path, version_file, candidate_path, *, token=None,
             macos["notices"] = fetch_notices(offered["notices"])
             print(f"{offered['notices']}: the file matches its published SHA256", file=sys.stderr)
     offer = {"macos_arm64": macos, "windows_x64": {"series": windows}}
-    result = plan(pin, offer, version, released_tag, baseline)
+    result = plan(pin, offer, version, released_tag, baseline, yt_dlp, released_yt_dlp)
     result["release_sha"] = pending_release(repo, version_file, version)
     if result["pin_update"] == "true":
         print(f"BtbN/FFmpeg-Builds latest: {btbn_asset(release, windows)['name']}", file=sys.stderr)
@@ -557,11 +587,12 @@ def main(argv=None) -> int:
     detect_parser.add_argument("--pin", required=True, type=Path)
     detect_parser.add_argument("--version-file", required=True, type=Path)
     detect_parser.add_argument("--candidate", required=True, type=Path)
+    detect_parser.add_argument("--pyproject", type=Path)
     detect_parser.add_argument("--github-output", type=Path)
     args = parser.parse_args(argv)
     try:
         token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-        result = detect(args.pin, args.version_file, args.candidate, token=token)
+        result = detect(args.pin, args.version_file, args.candidate, pyproject=args.pyproject, token=token)
     except (FfmpegReleaseError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         if isinstance(e, network.ConnectError) or isinstance(getattr(e, "reason", None), network.ConnectError):

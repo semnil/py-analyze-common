@@ -42,7 +42,7 @@ How the modules below work is in `docs/architecture.md`, under "How the modules 
 - `subprocess_kwargs()`: "subprocess_kwargs() returns a new dict every time"
 - `programs.py`, `run_ffmpeg()` and the programs yt-dlp starts: "ffmpeg ends with the app (run_ffmpeg)"
 - `is_dark_mode()` on Linux: "Dark mode detection priority (Linux)"
-- `sanitize_filename()`: "sanitize_filename() adopts the spectrum version (the strict version)"
+- `sanitize_filename()`: "sanitize_filename() replaces control characters"
 - `compute_middle()`: "compute_middle()"
 - `server.py` (`GuiHandler`) and `window.py`: "GUI server (server)"
 - `web/` (the order a page loads the shared scripts in, what each function of `ui.js` does, what `common.css` styles): "Shared frontend scripts (web)"
@@ -111,7 +111,7 @@ The consumer's `build.py` puts `vendor/py-analyze-common/src` on `sys.path`, mak
 - `_read_version()` / `_read_mutex_name()` read `__version__` and `UPDATE_CONFIG`'s `mutex_name` from `src/<package>/`; `_build_inno()` passes them to Inno Setup as `/DMyAppVersion=` / `/DMyAppMutex=`
 - The bundled ffmpeg is handled by `ffmpeg_release` ([Bundled ffmpeg pin](#bundled-ffmpeg-pin-ffmpeg_release)); uPlot is checked against the consumer's `build_assets/checksums.json`; deno and the Windows ffmpeg are not pinned
 - `check_prerequisites()` stops the build without PyInstaller, without certifi (PyInstaller only warns when it is missing) or without the binaries in `build_assets/bin`
-- macOS is Apple Silicon (arm64) only (since v1.3.0 of the consumers; Intel Mac support ended with v1.2.0). ffmpeg / ffprobe are the arm64 native builds of the releases of semnil/ffmpeg-macos-build, which builds them from source. The bundle holds no Intel (x86_64) binary: an Intel Mach-O in the bundle makes macOS 26 show the warning that support for apps for Intel processors is ending. To check a built bundle, ``find <app> -type f | while read f; do file "$f" | grep x86_64; done`` prints nothing
+- macOS is Apple Silicon (arm64) only. ffmpeg / ffprobe are the arm64 native builds of the releases of semnil/ffmpeg-macos-build, which builds them from source. The bundle holds no Intel (x86_64) binary: an Intel Mach-O in the bundle makes macOS 26 show the warning that support for apps for Intel processors is ending. To check a built bundle, ``find <app> -type f | while read f; do file "$f" | grep x86_64; done`` prints nothing
 
 ### Bundled ffmpeg pin (ffmpeg_release)
 

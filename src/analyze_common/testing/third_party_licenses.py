@@ -21,7 +21,7 @@ HEADS = {
 WINDOWS = ("GNU General Public License v3.0", "GPL-3.0-or-later", "GPL version 3", "GPL-3.0.txt")
 # For the host each pin names: the license of the macOS build (name, SPDX id, how the text calls it, its file), the
 # address the notice gives for the builds, and the libraries the build links besides FFmpeg (name, file of their
-# license text). The osxexperts.net notices of the releases before 2026-12 name GPL 2 and no libraries.
+# license text). The notices of the releases that bundle the osxexperts.net builds name GPL 2 and no libraries.
 MACOS_BUILDS = {
     urlsplit(ffmpeg_release.MACOS_BUILD_URL).hostname: (
         ("GNU Lesser General Public License v2.1", "LGPL-2.1-or-later", "LGPL version 2.1", "LGPL-2.1.txt"),

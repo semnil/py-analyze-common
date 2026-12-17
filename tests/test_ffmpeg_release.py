@@ -710,23 +710,26 @@ class TestPendingRelease:
         assert fr.pending_release(repo, repo / "src" / "__init__.py", "1.5.0-rc1") == ""
 
 
-class TestDetect:
-    def _run(self, repo, tmp_path, offered, btbn=None, fetched=None):
-        candidate = tmp_path / "candidate.json"
-        fetched = [] if fetched is None else fetched
-        result = fr.detect(
-            repo / "build_assets" / "ffmpeg.json", repo / "src" / "__init__.py", candidate,
-            fetch_macos=lambda token: offered,
-            fetch_btbn=lambda token: btbn or _btbn("ffmpeg-n9.0-latest-win64-gpl-9.0.zip"),
-            fetch_build=lambda url, tool: fetched.append((tool, url)) or {"url": url, "sha256": DIGESTS[tool]},
-        )
-        return result, candidate
+def _detect(repo, tmp_path, offered, btbn=None, fetched=None):
+    """detect on the files of ``repo``: its result and the candidate's path. ``fetched`` collects what it downloads."""
+    candidate = tmp_path / "candidate.json"
+    fetched = [] if fetched is None else fetched
+    result = fr.detect(
+        repo / "build_assets" / "ffmpeg.json", repo / "src" / "__init__.py", candidate,
+        fetch_macos=lambda token: offered,
+        fetch_btbn=lambda token: btbn or _btbn("ffmpeg-n9.0-latest-win64-gpl-9.0.zip"),
+        fetch_build=lambda url, tool: fetched.append((tool, url)) or {"url": url, "sha256": DIGESTS[tool]},
+        fetch_notices=lambda url: fetched.append(("notices", url)) or {"url": url, "sha256": DIGEST_NOTICES},
+    )
+    return result, candidate
 
+
+class TestDetect:
     @pytest.mark.parametrize("version", ["9.0", "9.0.2"])
     def test_new_build_writes_the_candidate(self, repo, tmp_path, capsys, version):
         _commit(repo, "1.4.1", pin=_pin(), tag="v1.4.1")
         fetched = []
-        result, candidate = self._run(repo, tmp_path, _release(version), fetched=fetched)
+        result, candidate = _detect(repo, tmp_path, _release(version), fetched=fetched)
         assert (result["pin_update"], result["bump"], result["next_version"]) == ("true", "true", "1.4.2")
         assert result["series"] == "9.0"
         assert fr.load_pin(candidate) == _pin("9.0", version, DIGEST_FFMPEG, DIGEST_FFPROBE)
@@ -736,7 +739,7 @@ class TestDetect:
     def test_a_new_build_of_the_same_version_is_an_update(self, repo, tmp_path):
         _commit(repo, "1.4.1", pin=OFFER_90, tag="v1.4.1")
         fetched = []
-        result, candidate = self._run(repo, tmp_path, _release(n=2), fetched=fetched)
+        result, candidate = _detect(repo, tmp_path, _release(n=2), fetched=fetched)
         assert (result["pin_update"], result["bump"]) == ("true", "true")
         assert fr.load_pin(candidate) == _pin("9.0", "9.0", DIGEST_FFMPEG, DIGEST_FFPROBE, n=2)
         assert [tool for tool, _ in fetched] == ["ffmpeg", "ffprobe"]
@@ -745,7 +748,7 @@ class TestDetect:
         _commit(repo, "1.4.1", pin=_osxexperts_pin("9.0", "9"), tag="v1.4.1")
         _commit(repo, "1.4.1", pin=OFFER_90)
         fetched = []
-        result, candidate = self._run(repo, tmp_path, _release(), fetched=fetched)
+        result, candidate = _detect(repo, tmp_path, _release(), fetched=fetched)
         assert (result["pin_update"], result["bump"], result["next_version"]) == ("false", "true", "1.4.2")
         assert not candidate.exists()
         assert fetched == []
@@ -754,15 +757,15 @@ class TestDetect:
         _commit(repo, "1.4.1", pin=_osxexperts_pin("9.0", "9"), tag="v1.4.1")
         fetched = []
         with pytest.raises(fr.FfmpegReleaseError, match="osxexperts.net/ffmpeg9arm.zip is not the ffmpeg.zip"):
-            self._run(repo, tmp_path, _release(), fetched=fetched)
+            _detect(repo, tmp_path, _release(), fetched=fetched)
         assert not (tmp_path / "candidate.json").exists()
         assert fetched == []
 
     def test_macos_goes_ahead_while_btbn_lacks_the_series(self, repo, tmp_path, capsys):
         _commit(repo, "1.4.1", pin=_pin(), tag="v1.4.1")
         fetched = []
-        result, candidate = self._run(repo, tmp_path, _release(), btbn=_btbn("ffmpeg-n8.1-latest-win64-gpl-8.1.zip"),
-                                      fetched=fetched)
+        result, candidate = _detect(repo, tmp_path, _release(), btbn=_btbn("ffmpeg-n8.1-latest-win64-gpl-8.1.zip"),
+                                    fetched=fetched)
         assert (result["pin_update"], result["bump"], result["series"], result["windows_series"]) == (
             "true", "true", "9.0", "8.1")
         assert fr.load_pin(candidate) == _pin("9.0", "9.0", DIGEST_FFMPEG, DIGEST_FFPROBE, windows="8.1")
@@ -773,7 +776,7 @@ class TestDetect:
         behind = _pin("9.0", "9.0", DIGEST_FFMPEG, DIGEST_FFPROBE, windows="8.1")
         _commit(repo, "1.4.2", pin=behind, tag="v1.4.2")
         fetched = []
-        result, candidate = self._run(repo, tmp_path, _release(), fetched=fetched)
+        result, candidate = _detect(repo, tmp_path, _release(), fetched=fetched)
         assert (result["pin_update"], result["bump"], result["next_version"]) == ("true", "true", "1.4.3")
         assert result["windows_series"] == "9.0"
         assert fr.load_pin(candidate) == OFFER_90
@@ -782,7 +785,7 @@ class TestDetect:
     def test_windows_keeps_lagging_without_an_update(self, repo, tmp_path):
         behind = _pin("9.0", "9.0", DIGEST_FFMPEG, DIGEST_FFPROBE, windows="8.1")
         _commit(repo, "1.4.2", pin=behind, tag="v1.4.2")
-        result, candidate = self._run(repo, tmp_path, _release(), btbn=_btbn("ffmpeg-n8.1-latest-win64-gpl-8.1.zip"))
+        result, candidate = _detect(repo, tmp_path, _release(), btbn=_btbn("ffmpeg-n8.1-latest-win64-gpl-8.1.zip"))
         assert (result["pin_update"], result["bump"], result["windows_series"]) == ("false", "false", "8.1")
         assert not candidate.exists()
 
@@ -790,7 +793,7 @@ class TestDetect:
         behind = _pin("9.0", "9.0", DIGEST_FFMPEG, DIGEST_FFPROBE, windows="8.1")
         _commit(repo, "1.4.2", pin=behind, tag="v1.4.2")
         release = _btbn("ffmpeg-n8.1-latest-win64-gpl-8.1.zip", "ffmpeg-n9.0-latest-win64-gpl-9.0.zip")
-        result, candidate = self._run(repo, tmp_path, _release("9.1"), btbn=release)
+        result, candidate = _detect(repo, tmp_path, _release("9.1"), btbn=release)
         assert (result["pin_update"], result["series"], result["windows_series"]) == ("true", "9.1", "9.0")
         assert fr.load_pin(candidate) == _pin("9.1", "9.1", DIGEST_FFMPEG, DIGEST_FFPROBE, windows="9.0")
         assert "no win64 gpl build of the 9.1 series; Windows bundles 9.0" in capsys.readouterr().err
@@ -799,7 +802,7 @@ class TestDetect:
         _commit(repo, "1.4.1", pin=_pin(), tag="v1.4.1")
         with pytest.raises(fr.FfmpegReleaseError,
                            match="no win64 gpl build of the 9.0 series, nor of a series from 8.1 to 9.0"):
-            self._run(repo, tmp_path, _release(), btbn=_btbn("ffmpeg-n7.1-latest-win64-gpl-7.1.zip"))
+            _detect(repo, tmp_path, _release(), btbn=_btbn("ffmpeg-n7.1-latest-win64-gpl-7.1.zip"))
         assert not (tmp_path / "candidate.json").exists()
 
     def test_a_pin_of_the_earlier_form_with_the_releases_build_is_unchanged(self, repo, tmp_path):
@@ -807,7 +810,7 @@ class TestDetect:
         _commit(repo, "1.4.1", pin=earlier, tag="v1.4.1")
         _commit(repo, "1.4.1", pin=OFFER_90)
         fetched = []
-        result, candidate = self._run(repo, tmp_path, _release(), fetched=fetched)
+        result, candidate = _detect(repo, tmp_path, _release(), fetched=fetched)
         assert (result["pin_update"], result["bump"]) == ("false", "false")
         assert not candidate.exists()
         assert fetched == []
@@ -816,7 +819,7 @@ class TestDetect:
         _commit(repo, "1.4.1", pin=_pin(), tag="v1.4.1")
         _commit(repo, "1.4.1", pin=OFFER_90)
         fetched = []
-        result, candidate = self._run(repo, tmp_path, _release(), fetched=fetched)
+        result, candidate = _detect(repo, tmp_path, _release(), fetched=fetched)
         assert (result["pin_update"], result["bump"], result["next_version"]) == ("false", "true", "1.4.2")
         assert not candidate.exists()
         assert fetched == []
@@ -826,7 +829,7 @@ class TestDetect:
         _commit(repo, "1.4.1", pin=_pin())
         _commit(repo, "1.4.1", pin=OFFER_90)
         fetched = []
-        result, candidate = self._run(repo, tmp_path, _release(), fetched=fetched)
+        result, candidate = _detect(repo, tmp_path, _release(), fetched=fetched)
         assert (result["pin_update"], result["bump"], result["next_version"]) == ("false", "true", "1.4.2")
         assert not candidate.exists()
         assert fetched == []
@@ -834,13 +837,13 @@ class TestDetect:
     def test_introduced_pin_alone_does_not_bump(self, repo, tmp_path):
         _commit(repo, "1.4.1", tag="v1.4.1")
         _commit(repo, "1.4.1", pin=OFFER_90)
-        result, _ = self._run(repo, tmp_path, _release())
+        result, _ = _detect(repo, tmp_path, _release())
         assert (result["pin_update"], result["bump"], result["next_version"]) == ("false", "false", "")
 
     def test_new_build_after_the_introduction_bumps(self, repo, tmp_path):
         _commit(repo, "1.4.1", tag="v1.4.1")
         _commit(repo, "1.4.1", pin=_pin())
-        result, candidate = self._run(repo, tmp_path, _release())
+        result, candidate = _detect(repo, tmp_path, _release())
         assert (result["pin_update"], result["bump"], result["next_version"]) == ("true", "true", "1.4.2")
         assert fr.load_pin(candidate) == OFFER_90
 
@@ -849,7 +852,7 @@ class TestDetect:
         _commit(repo, "1.4.1", pin=OFFER_90)
         _commit(repo, "1.4.2")
         bump = _rev(repo)
-        result, _ = self._run(repo, tmp_path, _release())
+        result, _ = _detect(repo, tmp_path, _release())
         assert (result["pin_update"], result["bump"], result["next_version"]) == ("false", "false", "")
         assert result["release_sha"] == bump
 
@@ -858,13 +861,13 @@ class TestDetect:
         _commit(repo, "1.4.2")
         bump = _rev(repo)
         _note(repo, "a merge after the bump")
-        result, _ = self._run(repo, tmp_path, _release())
+        result, _ = _detect(repo, tmp_path, _release())
         assert (result["pin_update"], result["bump"], result["release_sha"]) == ("false", "false", bump)
 
     def test_released_version_has_no_pending_release(self, repo, tmp_path):
         _commit(repo, "1.4.1", pin=OFFER_90, tag="v1.4.1")
         _note(repo, "later")
-        result, _ = self._run(repo, tmp_path, _release())
+        result, _ = _detect(repo, tmp_path, _release())
         assert result["release_sha"] == ""
 
     def test_the_token_reaches_both_github_api_fetches(self, repo, tmp_path):
@@ -880,7 +883,7 @@ class TestDetect:
     def test_unchanged_release_writes_nothing(self, repo, tmp_path):
         _commit(repo, "1.4.1", pin=OFFER_90, tag="v1.4.1")
         fetched = []
-        result, candidate = self._run(repo, tmp_path, _release(), fetched=fetched)
+        result, candidate = _detect(repo, tmp_path, _release(), fetched=fetched)
         assert (result["pin_update"], result["bump"]) == ("false", "false")
         assert not candidate.exists()
         assert fetched == []
@@ -1049,21 +1052,10 @@ class TestNotices:
 
 
 class TestDetectNotices:
-    def _run(self, repo, tmp_path, offered, fetched):
-        candidate = tmp_path / "candidate.json"
-        result = fr.detect(
-            repo / "build_assets" / "ffmpeg.json", repo / "src" / "__init__.py", candidate,
-            fetch_macos=lambda token: offered,
-            fetch_btbn=lambda token: _btbn("ffmpeg-n9.0-latest-win64-gpl-9.0.zip"),
-            fetch_build=lambda url, tool: fetched.append((tool, url)) or {"url": url, "sha256": DIGESTS[tool]},
-            fetch_notices=lambda url: fetched.append(("notices", url)) or {"url": url, "sha256": DIGEST_NOTICES},
-        )
-        return result, candidate
-
     def test_a_new_release_with_notices_pins_them(self, repo, tmp_path):
         _commit(repo, "1.4.1", pin=OFFER_90, tag="v1.4.1")
         fetched = []
-        result, candidate = self._run(repo, tmp_path, _release_with_notices(n=2), fetched)
+        result, candidate = _detect(repo, tmp_path, _release_with_notices(n=2), fetched=fetched)
         assert (result["pin_update"], result["bump"]) == ("true", "true")
         assert fr.load_pin(candidate) == _with_notices(_pin("9.0", "9.0", DIGEST_FFMPEG, DIGEST_FFPROBE, n=2), n=2)
         assert fetched == [("ffmpeg", _url("ffmpeg", "9.0", 2)), ("ffprobe", _url("ffprobe", "9.0", 2)),
@@ -1072,14 +1064,14 @@ class TestDetectNotices:
     def test_notices_added_to_the_pinned_release_are_an_update(self, repo, tmp_path):
         _commit(repo, "1.4.1", pin=OFFER_90, tag="v1.4.1")
         fetched = []
-        result, candidate = self._run(repo, tmp_path, _release_with_notices(), fetched)
+        result, candidate = _detect(repo, tmp_path, _release_with_notices(), fetched=fetched)
         assert result["pin_update"] == "true"
         assert fr.load_pin(candidate) == _with_notices(OFFER_90)
 
     def test_a_pin_with_the_release_notices_is_unchanged(self, repo, tmp_path):
         _commit(repo, "1.4.1", pin=_with_notices(OFFER_90), tag="v1.4.1")
         fetched = []
-        result, candidate = self._run(repo, tmp_path, _release_with_notices(), fetched)
+        result, candidate = _detect(repo, tmp_path, _release_with_notices(), fetched=fetched)
         assert (result["pin_update"], result["bump"]) == ("false", "false")
         assert not candidate.exists()
         assert fetched == []

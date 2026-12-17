@@ -553,13 +553,13 @@ class TestPlan:
     def test_new_build_on_a_released_version_bumps(self):
         assert fr.plan(_pin(), OFFER_90, "1.4.1", "v1.4.1", None) == {
             "pin_update": "true", "bump": "true", "series": "9.0", "windows_series": "9.0", "version": "1.4.1",
-            "next_version": "1.4.2",
+            "next_version": "1.4.2", "yt_dlp_version": "", "released_yt_dlp_version": "",
         }
 
     def test_same_build_does_nothing(self):
         assert fr.plan(OFFER_90, OFFER_90, "1.4.1", "v1.4.1", OFFER_90) == {
             "pin_update": "false", "bump": "false", "series": "9.0", "windows_series": "9.0", "version": "1.4.1",
-            "next_version": "",
+            "next_version": "", "yt_dlp_version": "", "released_yt_dlp_version": "",
         }
 
     def test_the_series_of_each_os(self):
@@ -611,12 +611,21 @@ def repo(tmp_path):
     return root
 
 
-def _commit(repo, version, pin=None, tag=None):
+def _pyproject(*dependencies):
+    lines = "".join(f'    "{dependency}",  # a comment\n' for dependency in dependencies)
+    return f'[project]\nname = "app"\ndependencies = [\n{lines}]\n'
+
+
+def _commit(repo, version, pin=None, tag=None, yt_dlp=None):
     (repo / "src" / "__init__.py").write_text(f'__version__ = "{version}"\n', encoding="utf-8")
     paths = ["src/__init__.py"]
     if pin is not None:
         (repo / "build_assets" / "ffmpeg.json").write_text(json.dumps(pin), encoding="utf-8")
         paths.append("build_assets/ffmpeg.json")
+    if yt_dlp is not None:
+        (repo / "pyproject.toml").write_text(_pyproject("numpy", f"yt-dlp=={yt_dlp}", "yt-dlp-ejs==0.9.0"),
+                                             encoding="utf-8")
+        paths.append("pyproject.toml")
     _git(repo, "add", *paths)
     _git(repo, "commit", "-q", "-m", f"v{version}")
     if tag:
@@ -710,12 +719,12 @@ class TestPendingRelease:
         assert fr.pending_release(repo, repo / "src" / "__init__.py", "1.5.0-rc1") == ""
 
 
-def _detect(repo, tmp_path, offered, btbn=None, fetched=None):
+def _detect(repo, tmp_path, offered, btbn=None, fetched=None, pyproject=None):
     """detect on the files of ``repo``: its result and the candidate's path. ``fetched`` collects what it downloads."""
     candidate = tmp_path / "candidate.json"
     fetched = [] if fetched is None else fetched
     result = fr.detect(
-        repo / "build_assets" / "ffmpeg.json", repo / "src" / "__init__.py", candidate,
+        repo / "build_assets" / "ffmpeg.json", repo / "src" / "__init__.py", candidate, pyproject=pyproject,
         fetch_macos=lambda token: offered,
         fetch_btbn=lambda token: btbn or _btbn("ffmpeg-n9.0-latest-win64-gpl-9.0.zip"),
         fetch_build=lambda url, tool: fetched.append((tool, url)) or {"url": url, "sha256": DIGESTS[tool]},
@@ -899,7 +908,7 @@ class TestDetect:
                         "--candidate", str(tmp_path / "candidate.json"), "--github-output", str(output)])
         assert code == 0
         lines = ("pin_update=false\nbump=false\nseries=9.0\nwindows_series=9.0\nversion=1.4.1\nnext_version=\n"
-                 "release_sha=\n")
+                 "yt_dlp_version=\nreleased_yt_dlp_version=\nrelease_sha=\n")
         assert capsys.readouterr().out == lines
         assert output.read_text(encoding="utf-8") == "earlier=1\n" + lines
 
@@ -1075,3 +1084,86 @@ class TestDetectNotices:
         assert (result["pin_update"], result["bump"]) == ("false", "false")
         assert not candidate.exists()
         assert fetched == []
+
+
+class TestYtDlpPin:
+    @pytest.mark.parametrize("version", ["2026.12.12", "2026.12.12.1", "2026.12.12.232940.dev0"])
+    def test_reads_the_pinned_version(self, version):
+        assert fr.yt_dlp_pin(_pyproject("yt-dlp-ejs==0.9.0", f"yt-dlp=={version}", "numpy"), "x") == version
+
+    @pytest.mark.parametrize("dependencies", [
+        (), ("numpy", "yt-dlp-ejs==0.9.0"), ("yt-dlp",), ("yt-dlp>=2026.12.12",),
+        ("yt-dlp==2026.12.6", "yt-dlp==2026.12.12"),
+    ])
+    def test_anything_but_one_exact_pin_fails(self, dependencies):
+        with pytest.raises(fr.FfmpegReleaseError, match=r"^app.toml has [02] yt-dlp==<version> dependencies, not 1$"):
+            fr.yt_dlp_pin(_pyproject(*dependencies), "app.toml")
+
+    @pytest.mark.parametrize("text", ["[project", "[tool.x]\ny = 1\n", "[project]\nname = 'app'\n"])
+    def test_a_file_without_dependencies_fails(self, text):
+        with pytest.raises(fr.FfmpegReleaseError, match="^cannot read project.dependencies of app.toml: "):
+            fr.yt_dlp_pin(text, "app.toml")
+
+
+class TestDetectYtDlp:
+    """detect with --pyproject, on a pin file that already has the builds the latest release offers."""
+
+    def _run(self, repo, tmp_path):
+        result, candidate = _detect(repo, tmp_path, _release(), pyproject=repo / "pyproject.toml")
+        assert not candidate.exists()
+        return {key: result[key] for key in ("pin_update", "bump", "next_version", "yt_dlp_version",
+                                             "released_yt_dlp_version", "release_sha")}
+
+    @pytest.mark.parametrize("pinned", ["2026.12.12", "2026.11.1"])
+    def test_a_yt_dlp_pin_that_differs_from_the_released_one_bumps(self, repo, tmp_path, pinned):
+        _commit(repo, "1.4.1", pin=OFFER_90, tag="v1.4.1", yt_dlp="2026.11.23")
+        _commit(repo, "1.4.1", yt_dlp=pinned)
+        assert self._run(repo, tmp_path) == {
+            "pin_update": "false", "bump": "true", "next_version": "1.4.2", "yt_dlp_version": pinned,
+            "released_yt_dlp_version": "2026.11.23", "release_sha": ""}
+
+    def test_the_pin_of_the_latest_release_does_not_bump(self, repo, tmp_path):
+        _commit(repo, "1.4.0", pin=OFFER_90, tag="v1.4.0", yt_dlp="2026.11.23")
+        _commit(repo, "1.4.1", tag="v1.4.1", yt_dlp="2026.12.12")
+        _note(repo, "a merge after the release")
+        assert self._run(repo, tmp_path) == {
+            "pin_update": "false", "bump": "false", "next_version": "", "yt_dlp_version": "2026.12.12",
+            "released_yt_dlp_version": "2026.12.12", "release_sha": ""}
+
+    def test_a_pending_bump_is_released_without_another_one(self, repo, tmp_path):
+        _commit(repo, "1.4.1", pin=OFFER_90, tag="v1.4.1", yt_dlp="2026.11.23")
+        _commit(repo, "1.4.2", yt_dlp="2026.12.12")
+        result = self._run(repo, tmp_path)
+        assert (result["bump"], result["next_version"], result["release_sha"]) == ("false", "", _rev(repo))
+
+    def test_a_repository_without_a_release_does_not_bump(self, repo, tmp_path):
+        _commit(repo, "1.4.1", pin=OFFER_90, yt_dlp="2026.12.12")
+        result = self._run(repo, tmp_path)
+        assert (result["bump"], result["yt_dlp_version"], result["released_yt_dlp_version"]) == (
+            "false", "2026.12.12", "")
+
+    def test_without_a_pyproject_the_yt_dlp_pin_is_not_compared(self, repo, tmp_path):
+        _commit(repo, "1.4.1", pin=OFFER_90, tag="v1.4.1", yt_dlp="2026.11.23")
+        _commit(repo, "1.4.1", yt_dlp="2026.12.12")
+        result, _ = _detect(repo, tmp_path, _release())
+        assert (result["bump"], result["yt_dlp_version"], result["released_yt_dlp_version"]) == ("false", "", "")
+
+    def test_a_release_without_an_exact_yt_dlp_pin_fails(self, repo, tmp_path):
+        (repo / "pyproject.toml").write_text(_pyproject("yt-dlp"), encoding="utf-8")
+        _git(repo, "add", "pyproject.toml")
+        _commit(repo, "1.4.1", pin=OFFER_90, tag="v1.4.1")
+        _commit(repo, "1.4.1", yt_dlp="2026.12.12")
+        with pytest.raises(fr.FfmpegReleaseError, match=r"^pyproject.toml at v1.4.1 has 0 yt-dlp==<version>"):
+            self._run(repo, tmp_path)
+
+    def test_main_passes_the_pyproject(self, repo, tmp_path, monkeypatch, capsys):
+        _commit(repo, "1.4.1", pin=OFFER_90, tag="v1.4.1", yt_dlp="2026.11.23")
+        _commit(repo, "1.4.1", yt_dlp="2026.12.12")
+        monkeypatch.setattr(fr, "fetch_macos_release", lambda token: _release())
+        monkeypatch.setattr(fr, "fetch_btbn_latest", lambda token: _btbn("ffmpeg-n9.0-latest-win64-gpl-9.0.zip"))
+        monkeypatch.chdir(repo)
+        assert fr.main(["detect", "--pin", "build_assets/ffmpeg.json", "--version-file", "src/__init__.py",
+                        "--candidate", str(tmp_path / "candidate.json"), "--pyproject", "pyproject.toml"]) == 0
+        assert capsys.readouterr().out == (
+            "pin_update=false\nbump=true\nseries=9.0\nwindows_series=9.0\nversion=1.4.1\nnext_version=1.4.2\n"
+            "yt_dlp_version=2026.12.12\nreleased_yt_dlp_version=2026.11.23\nrelease_sha=\n")

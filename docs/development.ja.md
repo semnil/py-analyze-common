@@ -2,7 +2,7 @@
 
 > English version: [development.md](development.md)
 
-analyze-loudness と analyze-spectrum (利用側) が、このライブラリと共有する開発の手順。利用側のテストを git の worktree から走らせる、プルリクエストのコミットごとのテスト結果を取る、macOS で実アプリをマウスやキーボードの入力の合成なしで動かす、の 3 つを書く。最後の 2 つの節には、このライブラリの CI の動きと、利用側の `ffmpeg-watch.yml` がすることを書く。以下、`<package>` は `analyze_loudness` か `analyze_spectrum`、`<product>` は `settings_dir()` に渡すフォルダー名 (`analyze-loudness` か `analyze-spectrum`)。
+analyze-loudness と analyze-spectrum (利用側) が、このライブラリーと共有する開発の手順。利用側のテストを git の worktree から走らせる、プルリクエストのコミットごとのテスト結果を取る、macOS で実アプリをマウスやキーボードの入力の合成なしで動かす、の 3 つを書く。最後の 2 つの節には、このライブラリーの CI の動きと、利用側の `ffmpeg-watch.yml` がすることを書く。以下、`<package>` は `analyze_loudness` か `analyze_spectrum`、`<product>` は `settings_dir()` に渡すフォルダー名 (`analyze-loudness` か `analyze-spectrum`)。
 
 ## Testing a consumer from a worktree
 

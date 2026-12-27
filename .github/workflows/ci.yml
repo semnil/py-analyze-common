@@ -124,7 +124,7 @@ jobs:
       # `disable_search` keeps each upload to the one report it names: the search would otherwise add every
       # report under coverage-reports/ to every upload.
       - name: Upload the Ubuntu coverage
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         timeout-minutes: 5
         # On a pull request a failed upload fails the job, so the run that lost it is red: an upload that never
         # arrives leaves the Codecov statuses unreported (.github/codecov.yml:6). On a push to main the run stays
@@ -138,7 +138,7 @@ jobs:
           use_oidc: true
 
       - name: Upload the macOS coverage
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         timeout-minutes: 5
         # As the first upload's (.github/codecov.yml:6).
         continue-on-error: ${{ github.event_name != 'pull_request' }}
@@ -150,7 +150,7 @@ jobs:
           use_oidc: true
 
       - name: Upload the Windows coverage
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         timeout-minutes: 5
         # As the first upload's (.github/codecov.yml:6).
         continue-on-error: ${{ github.event_name != 'pull_request' }}

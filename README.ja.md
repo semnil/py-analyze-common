@@ -4,7 +4,7 @@
 
 > For the English version, see [README.md](README.md).
 
-analyze-loudness / analyze-spectrum (以下 consumer) で共有するユーティリティライブラリ。
+analyze-loudness / analyze-spectrum (以下 consumer) で共有するユーティリティライブラリー。
 プラットフォーム抽象化、ffmpeg/ffprobe ラッパー、yt-dlp ダウンロード、JSON 安全化、アプリの自動更新、テーマと言語の設定の保存、2 つのグラフィカルな画面 (GUI) のアプリが共有するリクエスト処理とフロントエンドのファイル、consumer のビルド、consumer が自分のリポジトリに対して走らせるテストを提供する。
 
 ## Modules
@@ -89,7 +89,7 @@ uPlot は `build_assets/checksums.json` の SHA256 と照合し (`python build.p
   3. KDE: `kreadconfig5 --group General --key ColorScheme` (値に "dark" を含めば True)
 - 上記いずれも利用できない環境 (XFCE / Cinnamon 等で kreadconfig5 未インストール) では `False` フォールバック。
 - `subprocess_kwargs()` の戻り値は呼び出しごとに新規 `dict` を生成する。呼び出し側でキャッシュ・再利用しないこと (frozen ビルドの DYLD_* 復元は環境変数の現時点スナップショットに依存する)。
-- `probe_info()` は ffprobe を、`download_audio()` は yt-dlp に渡す ffmpeg (と同じフォルダの ffprobe) と deno を、`find_executable()` が返す絶対パスで起動する。`find_executable()` は `PATH` のうち絶対パスの項目だけを探すので、現在のフォルダを探すのは `PATH` がそのフォルダを絶対パスで挙げているときだけになる。Windows ではパスを付けないプログラム名が `PATH` より先に現在のフォルダから探される ([CreateProcessW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw))。`PATH` に ffprobe が無いと `probe_info()` が、ffmpeg が無いと `download_audio()` が `FileNotFoundError` を送出する。deno が無いときは yt-dlp を JavaScript の実行環境なしで動かす。
+- `probe_info()` は ffprobe を、`download_audio()` は yt-dlp に渡す ffmpeg (と同じフォルダーの ffprobe) と deno を、`find_executable()` が返す絶対パスで起動する。`find_executable()` は `PATH` のうち絶対パスの項目だけを探すので、現在のフォルダーを探すのは `PATH` がそのフォルダーを絶対パスで挙げているときだけになる。Windows ではパスを付けないプログラム名が `PATH` より先に現在のフォルダーから探される ([CreateProcessW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw))。`PATH` に ffprobe が無いと `probe_info()` が、ffmpeg が無いと `download_audio()` が `FileNotFoundError` を送出する。deno が無いときは yt-dlp を JavaScript の実行環境なしで動かす。
 
 ## Compatibility policy
 

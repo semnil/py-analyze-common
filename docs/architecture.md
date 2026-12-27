@@ -2,7 +2,12 @@
 
 > 日本語版は [architecture.ja.md](architecture.ja.md) を参照してください。
 
-What analyze-loudness and analyze-spectrum (the consumers) have in common: how the desktop app is put together, the shape of its GUI endpoints and of its streamed responses, the frontend, the build and the accessibility rules. The shared code is this library. Its files are listed in [Project structure](#project-structure), its public names in [Public API](#public-api), how its modules work is in [How the modules work](#how-the-modules-work) and in `AGENTS.md` ("Design decisions"), and the security measures are in [security-model.md](security-model.md). What each app analyzes is in that app's own `docs/architecture.md`.
+analyze-loudness and analyze-spectrum use this library to build their desktop applications. They share frontend code, conventions for requests and streamed responses, a build process and accessibility rules. Each application's own `docs/architecture.md` describes the audio analysis it performs.
+
+- [Project structure](#project-structure) lists the files in this library.
+- [Public API](#public-api) lists the names applications can import.
+- [How the modules work](#how-the-modules-work) and “Design decisions” in `AGENTS.md` explain the modules.
+- [Security model](security-model.md) describes the safeguards.
 
 ## Overall structure
 

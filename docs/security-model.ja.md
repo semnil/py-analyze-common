@@ -2,7 +2,7 @@
 
 > English version: [security-model.md](security-model.md)
 
-analyze-loudness と analyze-spectrum に共通する入口、両アプリが取っている対策とその実装の場所、理由を付けて受け入れているリスクを書く。以下の `gui.py` と `cli.py` は、それぞれのアプリの `src/<package>/gui.py` と `src/<package>/cli.py`。`analyze_common/...` はこのライブラリ。アプリの作りは [architecture.ja.md](architecture.ja.md) にある。
+analyze-loudness と analyze-spectrum に共通する入口、両アプリが取っている対策とその実装の場所、理由を付けて受け入れているリスクを書く。以下の `gui.py` と `cli.py` は、それぞれのアプリの `src/<package>/gui.py` と `src/<package>/cli.py`。`analyze_common/...` はこのライブラリー。アプリの作りは [architecture.ja.md](architecture.ja.md) にある。
 
 ## Entry points
 
@@ -33,7 +33,7 @@ analyze-loudness と analyze-spectrum に共通する入口、両アプリが取
 | CM-13 | JSON | 読み込んだ JSON に NaN や Infinity があっても、同じ `_json_response()` を通して答える。`_json_response()` は `json_safe()` に切り替えて返す | `analyze_common/server.py` |
 | CM-14 | HTTP | JSON の応答は `Content-Length` を持つ。NDJSON のストリームは `Connection: close` で閉じる | `analyze_common/server.py`、`gui.py` |
 | CM-15 | HTTP | `do_POST` は、ハンドラーが上げた例外を受け、JSON の本文の 500 で答え、トレースバックを stderr に書く | `gui.py` |
-| CM-16 | バイナリ | SHA256 の照合: uPlot は `build_assets/checksums.json`、macOS の ffmpeg / ffprobe は `build_assets/ffmpeg.json` と比べる | `analyze_common/build.py`、`analyze_common/ffmpeg_release.py` |
+| CM-16 | バイナリー | SHA256 の照合: uPlot は `build_assets/checksums.json`、macOS の ffmpeg / ffprobe は `build_assets/ffmpeg.json` と比べる | `analyze_common/build.py`、`analyze_common/ffmpeg_release.py` |
 | CM-17 | subprocess | frozen の Windows のビルドは、`STARTF_USESHOWWINDOW` でプログラムを起動し、コンソールのウィンドウを出さない | `analyze_common/platform.py` (`subprocess_kwargs()`) |
 | CM-18 | subprocess | ffmpeg と ffprobe は `LC_ALL=C` と `LANG=C` で走らせ、出力を 1 つの言語で解析する | `analyze_common/ffmpeg.py` (`ffmpeg_kwargs()`) |
 | CM-19 | subprocess | 失敗した道具の stderr は、末尾の 200 文字を見せる。それより多く見せる経路が 1 つある: analyze-loudness が ffmpeg の出力からラウドネスのデータを読み取れなかったとき、エラーにその出力の末尾 30 行が入る | `gui.py`、`analyze_common/ffmpeg.py`。30 行の経路は analyze-loudness の `analysis.py` |

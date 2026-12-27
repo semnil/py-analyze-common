@@ -2,7 +2,12 @@
 
 > English version: [architecture.md](architecture.md)
 
-analyze-loudness と analyze-spectrum (利用側) に共通すること — デスクトップアプリの作り、GUI のエンドポイントとストリームの応答の形、フロントエンド、ビルド、アクセシビリティの決まり — を書く。共有するコードはこのライブラリにある。ファイルの一覧は [Project structure](#project-structure)、公開している名前は [Public API](#public-api)、モジュールの動きは [How the modules work](#how-the-modules-work) と `AGENTS.md` (「Design decisions」)、セキュリティの対策は [security-model.ja.md](security-model.ja.md) にある。それぞれのアプリが何を解析するかは、そのアプリ自身の `docs/architecture.md` にある。
+analyze-loudness と analyze-spectrum は、このライブラリーを使ってデスクトップアプリを構築する。両アプリは画面側のコード、リクエストと、順次返す応答の形式、ビルド手順、アクセシビリティの規則を共有する。音声の解析方法は、各アプリの `docs/architecture.md` にある。
+
+- [Project structure](#project-structure) に、このライブラリーのファイルを一覧で示す。
+- [Public API](#public-api) に、アプリがインポートできる名前を示す。
+- [How the modules work](#how-the-modules-work) と `AGENTS.md` の「Design decisions」で、各モジュールの動きを説明する。
+- [セキュリティー対策](security-model.ja.md) に、アプリを保護する仕組みをまとめる。
 
 ## Overall structure
 
@@ -37,7 +42,7 @@ graph LR
 | `/save-image` | POST | base64 で送られた PNG を、ネイティブのダイアログで保存する |
 | `/load` | POST | ネイティブのダイアログで JSON を選び、表示し直す |
 
-どちらのアプリも、ほかに `/compare`・`/browse`・`/upload`・`/settings`・`/update/*`・`/common/*` を持つ。Host と Content-Type の検査、`/browse`・`/save-image`・`/settings`・`/update/*`・`/common/*` は、このライブラリの `GuiHandler` が持つ ([GUI server (server)](#gui-server-server))。アプリごとの全部の一覧は、それぞれの `docs/architecture.md` にある。どの節かは、それぞれの `AGENTS.md` の「GUI endpoints」の節が示す。
+どちらのアプリも、ほかに `/compare`・`/browse`・`/upload`・`/settings`・`/update/*`・`/common/*` を持つ。Host と Content-Type の検査、`/browse`・`/save-image`・`/settings`・`/update/*`・`/common/*` は、このライブラリーの `GuiHandler` が持つ ([GUI server (server)](#gui-server-server))。アプリごとの全部の一覧は、それぞれの `docs/architecture.md` にある。どの節かは、それぞれの `AGENTS.md` の「GUI endpoints」の節が示す。
 
 ## NDJSON protocol
 
@@ -115,7 +120,7 @@ graph LR
     D --> E["Inno Setup (Windows)<br>/ DMG (macOS)"]
 ```
 
-- それぞれのアプリの `build.py` は、自分の名前をこのライブラリの `analyze_common.build` に渡す (`AGENTS.md`「Building a consumer (build)」)
+- それぞれのアプリの `build.py` は、自分の名前をこのライブラリーの `analyze_common.build` に渡す (`AGENTS.md`「Building a consumer (build)」)
 - yt-dlp は Python の依存で、PyInstaller が同梱する
 - spec ファイルは、プロジェクトのルートをカレントディレクトリから取る。ビルドは、アプリのルートで走らせる
 - macOS: `_build_icns_macos()` が、`.app` の bundle に入れる `icon.icns` を `icon.iconset` から作る
@@ -177,9 +182,9 @@ graph LR
     root --> docs["docs/"]
     docs --> d_up["auto-update.md<br>英語: 更新の流れ、検証するもの、署名の鍵"]
     docs --> d_up_ja["auto-update.ja.md<br>日本語"]
-    docs --> d_dev["development.md<br>英語: 利用側を worktree からテストする、コミットごとのテストの走行、macOS で実アプリを probe する、<br>このライブラリの CI、自動のパッチリリース"]
+    docs --> d_dev["development.md<br>英語: 利用側を worktree からテストする、コミットごとのテストの走行、macOS で実アプリを probe する、<br>このライブラリーの CI、自動のパッチリリース"]
     docs --> d_dev_ja["development.ja.md<br>日本語"]
-    docs --> d_arch["architecture.md<br>英語: 2 つのアプリに共通すること (構造、GUI のエンドポイント、NDJSON、フロントエンド、ビルド、アクセシビリティ) と、<br>このライブラリのファイルの一覧、公開 API、モジュールの動き"]
+    docs --> d_arch["architecture.md<br>英語: 2 つのアプリに共通すること (構造、GUI のエンドポイント、NDJSON、フロントエンド、ビルド、アクセシビリティ) と、<br>このライブラリーのファイルの一覧、公開 API、モジュールの動き"]
     docs --> d_arch_ja["architecture.ja.md<br>日本語"]
     docs --> d_sec["security-model.md<br>英語: 入口、対策とそれぞれの実装場所、受け入れたリスク"]
     docs --> d_sec_ja["security-model.ja.md<br>日本語"]
@@ -292,7 +297,7 @@ graph LR
 
 ## How the modules work
 
-このライブラリのモジュールの、今の動き。利用側の指示書が見出しの名前で指している節と、ライブラリを変えるときに従う規則は、`AGENTS.md` (「Design decisions」) にある。
+このライブラリーのモジュールの、今の動き。利用側の指示書が見出しの名前で指している節と、ライブラリーを変えるときに従う規則は、`AGENTS.md` (「Design decisions」) にある。
 
 ### subprocess_kwargs() returns a new dict every time
 

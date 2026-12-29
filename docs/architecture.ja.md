@@ -31,7 +31,7 @@ graph LR
 
 既定のウィンドウは、どちらのアプリも 1200 x 900。Analyze を押すと、入力欄の音源が待ち行列へ移り、1 行なら単体の解析、2 行以上なら比較になる。
 
-どちらのアプリにもある機能: 比較 (`MAX_TRACKS` 本まで。値は 6)、ローカルファイルの解析 (パスの入力、ファイルのダイアログ、ファイルのドロップ)、セッションの間だけ残る結果のキャッシュ (一時フォルダー)、結果の JSON と画像の保存、自動更新 ([auto-update.ja.md](auto-update.ja.md))、テーマと言語の保存。
+どちらのアプリにもある機能: 比較 (`MAX_TRACKS` 本まで。値は 6)、ローカルファイルの解析 (パスの入力、ファイルのダイアログ、ファイルのドロップ)、セッションの間だけ残る結果のキャッシュ (一時フォルダー)、結果の JSON と画像の保存、自動更新 ([auto-update.ja.md](auto-update.ja.md))、テーマと言語の保存、音源の名前を伏せるモード。
 
 ## GUI endpoints
 
@@ -233,7 +233,7 @@ graph LR
     web --> w_set["settings.js<br>2 つの GUI が共有: 保存したテーマ・言語・タイトルの表示の受け取りと保存 (window.analyzeSettings)"]
     web --> w_i18n["i18n.js<br>2 つの GUI が共有: window.i18n を作る window.analyzeI18n.install(DICT)<br>(t / tr / lang / setLang / onChange / applyStatic)"]
     web --> w_boot["boot.js<br>2 つの GUI が共有: CSS が描く前に、テーマと言語を html 要素に付ける"]
-    web --> w_ui["ui.js<br>2 つの GUI が共有: canvas の文字のフォント、比較のトラック数の上限、アイコン、テーマのボタンの描画、<br>入力欄のボタンのアイコン、比較の待ち行列の行、結果のタイトルの行、ツールチップ、<br>ボタンの幅の確保、ドロップのオーバーレイの文字、ステータス欄のエラーの行"]
+    web --> w_ui["ui.js<br>2 つの GUI が共有: canvas の文字のフォント、比較のトラック数の上限、アイコン、テーマのボタンの描画、タイトルのボタン、<br>入力欄のボタンのアイコン、比較の待ち行列の行、結果のタイトルの行、ツールチップ、<br>ボタンの幅の確保、ドロップのオーバーレイの文字、ステータス欄のエラーの行"]
     web --> w_upd["update.js<br>2 つの GUI が共有: 設定のボタン、設定ダイアログ、更新の確認の流れ"]
     root --> inst["installer/"]
     inst --> inst_iss["auto_update.iss<br>Inno Setup の include (自動更新が起動したインストーラーの、待ちと再起動)"]

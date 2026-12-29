@@ -29,7 +29,7 @@ analyze-loudness と analyze-spectrum (利用側) が、このライブラリー
 ### Keeping the user's settings out of a probe
 
 - macOS の `settings_dir()` は、設定のフォルダーを `Path.home()` から決める。`Library/Application Support/<product>/settings.json` を置いた一時フォルダーを `HOME` に指定してアプリを起動すれば、利用者自身の設定ファイルは読まれず、書かれない。
-- `<package>.gui` を自分のプロセスに import する probe (`gui.main()` を呼ぶスクリプトや、ハンドラーを同じプロセスで配信する Playwright の probe) は、ページのテーマや言語のボタンが押された時点で本物の設定ファイルを書く (押すと `/settings` へ POST するため)。`gui._settings.path` を一時ファイルへ向けるか、`gui` を import する前に、`analyze_common.settings.settings_dir` と `analyze_common.update.settings_dir` の両方を、一時フォルダーを返す関数に差し替える (利用側の `tests/conftest.py` の `_isolated_settings` と同じ形)。ページを読み込む前に、ストアのパスが一時フォルダーの下にあることを assert する。
+- `<package>.gui` を自分のプロセスに import する probe (`gui.main()` を呼ぶスクリプトや、ハンドラーを同じプロセスで配信する Playwright の probe) は、ページのテーマ・言語・タイトルのボタンが押された時点で本物の設定ファイルを書く (押すと `/settings` へ POST するため)。`gui._settings.path` を一時ファイルへ向けるか、`gui` を import する前に、`analyze_common.settings.settings_dir` と `analyze_common.update.settings_dir` の両方を、一時フォルダーを返す関数に差し替える (利用側の `tests/conftest.py` の `_isolated_settings` と同じ形)。ページを読み込む前に、ストアのパスが一時フォルダーの下にあることを assert する。
 - 保存しておく値は、OS の設定 (`defaults read -g AppleInterfaceStyle`、`defaults read -g AppleLanguages`) と逆のものを選ぶ。同じ値だと、撮った画像から、保存した値と、ページが OS から取る既定の値とを区別できない。
 
 ### Driving the page

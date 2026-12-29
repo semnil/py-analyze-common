@@ -5,7 +5,7 @@
 > 日本語版は [README.ja.md](README.ja.md) を参照してください.
 
 A utility library shared by analyze-loudness / analyze-spectrum (the consumers).
-It provides platform abstraction, an ffmpeg/ffprobe wrapper, yt-dlp downloads, JSON sanitization, app auto-update, storage of the theme and language settings, the request handling and frontend files the two graphical user interface (GUI) apps share, the consumers' build, and tests the consumers run on their own repository.
+It provides platform abstraction, an ffmpeg/ffprobe wrapper, yt-dlp downloads, JSON sanitization, app auto-update, storage of the theme, language and titles settings, the request handling and frontend files the two graphical user interface (GUI) apps share, the consumers' build, and tests the consumers run on their own repository.
 
 ## Modules
 
@@ -19,7 +19,7 @@ Paths are relative to `src/analyze_common/`, except `installer/auto_update.iss`,
 - `programs.py` — `start_program()`: starts a program that ends with the process. `run_ffmpeg()` and the programs yt-dlp runs start through it
 - `json_util.py` — `json_safe()` (converts NaN/Infinity to None)
 - `update.py` — the auto-update client (`UpdateConfig`, `Updater`, `hold_instance_mutex()`). It checks `latest.json` of the latest GitHub Release, downloads the installer, verifies its Ed25519 signature, and applies it with the installer on Windows and by swapping the `.app` on macOS. [docs/auto-update.md](docs/auto-update.md) describes how an update runs
-- `settings.py` — reading and writing the per-product user settings file (JSON) (`SettingsStore`, `settings_dir()`). Holds the auto-update "Check at launch" setting, the theme and the language
+- `settings.py` — reading and writing the per-product user settings file (JSON) (`SettingsStore`, `settings_dir()`). Holds the auto-update "Check at launch" setting, the theme, the language and the titles mode
 - `ui_settings.py` — the theme, language and titles settings (`UiSettings`): value validation, the pywebview window's background color, and the script that hands the stored values to the page. `show_window_color_until_paint()` shows the window's background color on macOS until the page paints
 - `ed25519.py` — Ed25519 signature verification (RFC 8032, pure Python, verification only)
 - `update_manifest.py` — a command-line interface (CLI) that creates and signs `latest.json` in continuous integration (CI) (`python -m analyze_common.update_manifest sign | public-key`). Signing uses `openssl pkeyutl -rawin`
@@ -37,7 +37,7 @@ Paths are relative to `src/analyze_common/`, except `installer/auto_update.iss`,
 - `web/update.js` — the settings button, the settings dialog and the update check flow, shared by both GUIs. Its path is `UPDATE_JS`
 - `web/i18n.js` — the en / ja translation both GUIs share: the GUI's `i18n.js` hands its dictionary to `window.analyzeI18n.install()`, which sets `window.i18n`. Its path is `I18N_JS`
 - `web/boot.js` — sets the theme and the language on `<html>` before the CSS paints. Its path is `BOOT_JS`
-- `web/ui.js` — UI helpers both GUIs' `main.js` call: the fonts of canvas text (`CHART_FONT_FAMILY`, `CHART_AXIS_FONTS`), the most tracks of a comparison (`MAX_TRACKS`), icons, the theme toggle's drawing, the icons of the input bar's buttons, the rows of the comparison queue, keeping the focus and the scroll position through redraws, the redraw after a change of the window's size, the result title row, tooltips, reserved button widths, the drop overlay's text and the status area's error line. Its path is `UI_JS`
+- `web/ui.js` — UI helpers both GUIs' `main.js` call: the fonts of canvas text (`CHART_FONT_FAMILY`, `CHART_AXIS_FONTS`), the most tracks of a comparison (`MAX_TRACKS`), icons, the theme toggle's drawing, the button that hides the titles, the icons of the input bar's buttons, the rows of the comparison queue, keeping the focus and the scroll position through redraws, the redraw after a change of the window's size, the result title row, tooltips, reserved button widths, the drop overlay's text and the status area's error line. Its path is `UI_JS`
 - `installer/auto_update.iss` — an Inno Setup include. The installer launched by auto-update waits for the app to exit, and launches the app after installing
 
 ## Usage (as a git submodule)

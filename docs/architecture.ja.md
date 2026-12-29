@@ -207,7 +207,7 @@ graph LR
     src --> s_win["window.py<br>OS ごとのプロセスとウィンドウの設定: set_app_user_model_id() と<br>centered_window_position() (Windows)、run_atexit_on_app_quit() (macOS)"]
     src --> s_tmp["tempdirs.py<br>InstanceLock、sweep_orphan_tempdirs(): プログラムのどのインスタンスが動いているかと、<br>強制終了されたインスタンスが残した一時フォルダーの掃除"]
     src --> s_set["settings.py<br>SettingsStore、settings_dir(): OS ごとのユーザー設定ファイル (JSON)"]
-    src --> s_ui["ui_settings.py<br>UiSettings: テーマと言語の設定 (値の検証、ウィンドウの背景色、<br>ページへ渡すスクリプト)、show_window_color_until_paint()"]
+    src --> s_ui["ui_settings.py<br>UiSettings: テーマ・言語・タイトルの表示の設定 (値の検証、ウィンドウの背景色、<br>ページへ渡すスクリプト)、show_window_color_until_paint()"]
     src --> s_test["testing/<br>利用側が自分のリポジトリに対して走らせるテスト (利用側の conftest.py から configure() を呼ぶ)"]
     s_test --> s_test_init["__init__.py<br>configure()"]
     s_test --> s_test_rw["release_workflow.py<br>release.yaml と requirements/*.txt"]
@@ -217,7 +217,7 @@ graph LR
     src --> web["web/"]
     web --> w_init["__init__.py<br>WEB_DIR、COMMON_CSS、UPDATE_JS、SETTINGS_JS、I18N_JS、BOOT_JS、UI_JS"]
     web --> w_css["common.css<br>2 つの GUI が共有する CSS (共有の変数 + 共有の部品)"]
-    web --> w_set["settings.js<br>2 つの GUI が共有: 保存したテーマと言語の受け取りと保存 (window.analyzeSettings)"]
+    web --> w_set["settings.js<br>2 つの GUI が共有: 保存したテーマ・言語・タイトルの表示の受け取りと保存 (window.analyzeSettings)"]
     web --> w_i18n["i18n.js<br>2 つの GUI が共有: window.i18n を作る window.analyzeI18n.install(DICT)<br>(t / tr / lang / setLang / onChange / applyStatic)"]
     web --> w_boot["boot.js<br>2 つの GUI が共有: CSS が描く前に、テーマと言語を html 要素に付ける"]
     web --> w_ui["ui.js<br>2 つの GUI が共有: canvas の文字のフォント、比較のトラック数の上限、アイコン、テーマのボタンの描画、<br>入力欄のボタンのアイコン、比較の待ち行列の行、結果のタイトルの行、ツールチップ、<br>ボタンの幅の確保、ドロップのオーバーレイの文字、ステータス欄のエラーの行"]
@@ -261,7 +261,7 @@ graph LR
 | `find_executable()` | platform | PATH の絶対パスのエントリーから見つけたプログラムの絶対パス (Windows: `name.exe`、ほか: 実行できる `name`)。無ければ `None` |
 | `SettingsStore` | settings | 1 つの JSON ファイルに置く設定の読み書き (壊れたファイルは、警告を出して既定値として読む。書き込みは、一時ファイルからファイルを置き換える) |
 | `settings_dir()` | settings | 製品ごとのユーザー設定のフォルダー (Windows: `%APPDATA%`、macOS: `~/Library/Application Support`、ほか: `$XDG_CONFIG_HOME` か `~/.config`) |
-| `UiSettings` | ui_settings | `SettingsStore` に置くテーマ (`theme`) と言語 (`lang`) の読み書き (`values()` / `update()`)、ウィンドウの背景色 (`background_color()`)、`/common/settings.js` の本文 (`script()`) |
+| `UiSettings` | ui_settings | `SettingsStore` に置くテーマ (`theme`)・言語 (`lang`)・タイトルの表示 (`titles`) の読み書き (`values()` / `update()`)、ウィンドウの背景色 (`background_color()`)、`/common/settings.js` の本文 (`script()`) |
 | `show_window_color_until_paint()` | ui_settings | macOS: ページが描かれるまで、pywebview のウィンドウの `background_color` を見せる (WKWebView の白い背景を外す) |
 | `is_dark_mode()` | theme | OS のダークモードの検出 (Win: レジストリ、macOS: defaults、Linux: gsettings/kreadconfig5) |
 | `ffmpeg_kwargs()` | ffmpeg | subprocess_kwargs() + LC_ALL=C (ffmpeg/ffprobe 用) |
@@ -279,7 +279,7 @@ graph LR
 | `hold_instance_mutex()` | update | Windows: インストーラーが待つ、名前付きの mutex を持つ |
 | `COMMON_CSS` | web | 2 つの GUI が `style.css` の前に読み込む、共有の CSS のパス |
 | `UPDATE_JS` | web | 2 つの GUI が `/common/update.js` として配信する、設定ダイアログと更新の確認の UI のパス |
-| `SETTINGS_JS` | web | テーマと言語を受け取って保存するスクリプトのパス。`UiSettings.script()` が、保存した値の後ろに付ける |
+| `SETTINGS_JS` | web | テーマ・言語・タイトルの表示を受け取って保存するスクリプトのパス。`UiSettings.script()` が、保存した値の後ろに付ける |
 | `I18N_JS` | web | 2 つの GUI が `/common/i18n.js` として配信し、自分の `i18n.js` (辞書) の前に読み込む、翻訳のスクリプトのパス |
 | `BOOT_JS` | web | 2 つの GUI が `/common/boot.js` として配信し、`<head>` で自分の `i18n.js` の後に読み込むスクリプトのパス: CSS が描く前に、テーマと言語を `<html>` に付ける |
 | `UI_JS` | web | 2 つの GUI が `/common/ui.js` として配信し、自分の `main.js` の前に読み込む、UI のヘルパーのパス |

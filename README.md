@@ -20,7 +20,7 @@ Paths are relative to `src/analyze_common/`, except `installer/auto_update.iss`,
 - `json_util.py` — `json_safe()` (converts NaN/Infinity to None)
 - `update.py` — the auto-update client (`UpdateConfig`, `Updater`, `hold_instance_mutex()`). It checks `latest.json` of the latest GitHub Release, downloads the installer, verifies its Ed25519 signature, and applies it with the installer on Windows and by swapping the `.app` on macOS. [docs/auto-update.md](docs/auto-update.md) describes how an update runs
 - `settings.py` — reading and writing the per-product user settings file (JSON) (`SettingsStore`, `settings_dir()`). Holds the auto-update "Check at launch" setting, the theme and the language
-- `ui_settings.py` — the theme and language settings (`UiSettings`): value validation, the pywebview window's background color, and the script that hands the stored values to the page. `show_window_color_until_paint()` shows the window's background color on macOS until the page paints
+- `ui_settings.py` — the theme, language and titles settings (`UiSettings`): value validation, the pywebview window's background color, and the script that hands the stored values to the page. `show_window_color_until_paint()` shows the window's background color on macOS until the page paints
 - `ed25519.py` — Ed25519 signature verification (RFC 8032, pure Python, verification only)
 - `update_manifest.py` — a command-line interface (CLI) that creates and signs `latest.json` in continuous integration (CI) (`python -m analyze_common.update_manifest sign | public-key`). Signing uses `openssl pkeyutl -rawin`
 - `ffmpeg_release.py` — reading and writing the pin of the bundled ffmpeg / ffprobe (the consumer's `build_assets/ffmpeg.json`), downloading from the releases of semnil/ffmpeg-macos-build (macOS) and BtbN/FFmpeg-Builds (Windows) and checking the SHA256, and detecting new builds (`python -m analyze_common.ffmpeg_release detect`)
@@ -33,7 +33,7 @@ Paths are relative to `src/analyze_common/`, except `installer/auto_update.iss`,
 - `testing/` — tests the consumers run on their own repository: `release.yaml` and `requirements/*.txt` (`release_workflow`), the license of each platform's ffmpeg in `THIRD_PARTY_LICENSES.txt` and the license texts it names, with their bundling, and the bundled notices of the libraries in the macOS build (`third_party_licenses`), yt-dlp-ejs against yt-dlp (`yt_dlp_ejs`), and the font family of canvas text (`chart_font`). The consumer's `tests/conftest.py` calls `testing.configure()`
 - `web/__init__.py` — the paths of the `web/` files (`WEB_DIR`, `COMMON_CSS`, `SETTINGS_JS`, `UPDATE_JS`, `I18N_JS`, `BOOT_JS`, `UI_JS`)
 - `web/common.css` — CSS variables and component styles shared by both GUIs. Its path is `COMMON_CSS`
-- `web/settings.js` — receiving and saving the stored theme and language, shared by both GUIs (`window.analyzeSettings`). Its path is `SETTINGS_JS`
+- `web/settings.js` — receiving and saving the stored theme, language and titles mode, shared by both GUIs (`window.analyzeSettings`). Its path is `SETTINGS_JS`
 - `web/update.js` — the settings button, the settings dialog and the update check flow, shared by both GUIs. Its path is `UPDATE_JS`
 - `web/i18n.js` — the en / ja translation both GUIs share: the GUI's `i18n.js` hands its dictionary to `window.analyzeI18n.install()`, which sets `window.i18n`. Its path is `I18N_JS`
 - `web/boot.js` — sets the theme and the language on `<html>` before the CSS paints. Its path is `BOOT_JS`

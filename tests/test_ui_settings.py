@@ -40,6 +40,18 @@ class TestRead:
         _write(store, {"lang": lang})
         assert UiSettings(store).lang() is None
 
+    def test_values_name_the_titles_mode_only_while_titles_are_hidden(self, store):
+        _write(store, {"titles": "hide"})
+        assert UiSettings(store).values() == {"theme": "auto", "lang": None, "titles": "hide"}
+        _write(store, {"titles": "show"})
+        assert UiSettings(store).values() == {"theme": "auto", "lang": None}
+
+    @pytest.mark.parametrize("titles", ["Hide", "", None, True, ["hide"]])
+    def test_unknown_titles_mode_reads_as_show(self, store, titles):
+        _write(store, {"titles": titles})
+        assert UiSettings(store).titles() == "show"
+        assert "titles" not in UiSettings(store).values()
+
 
 class TestUpdate:
     @pytest.mark.parametrize("changes", [{"theme": "light"}, {"theme": "dark"}, {"theme": "auto"},
@@ -52,17 +64,25 @@ class TestUpdate:
         assert values == expected
         assert on_disk == {"update_check_at_launch": False, **expected}
 
+    def test_stores_the_titles_mode_and_keeps_the_others(self, store):
+        _write(store, {"theme": "dark", "lang": "en"})
+        assert UiSettings(store).update({"titles": "hide"}) == {"theme": "dark", "lang": "en", "titles": "hide"}
+        assert UiSettings(store).update({"titles": "show"}) == {"theme": "dark", "lang": "en"}
+        assert json.loads(store.path.read_text(encoding="utf-8")) == {"theme": "dark", "lang": "en", "titles": "show"}
+
     @pytest.mark.parametrize("changes, message", [
-        (None, "expected one of 'theme' or 'lang'"),
-        ([], "expected one of 'theme' or 'lang'"),
-        ("dark", "expected one of 'theme' or 'lang'"),
-        ({}, "expected one of 'theme' or 'lang'"),
-        ({"theme": "dark", "lang": "ja"}, "expected one of 'theme' or 'lang'"),
+        (None, "expected one of 'theme', 'lang' or 'titles'"),
+        ([], "expected one of 'theme', 'lang' or 'titles'"),
+        ("dark", "expected one of 'theme', 'lang' or 'titles'"),
+        ({}, "expected one of 'theme', 'lang' or 'titles'"),
+        ({"theme": "dark", "lang": "ja"}, "expected one of 'theme', 'lang' or 'titles'"),
         ({"theme": "Dark"}, "'theme' must be one of light, dark, auto"),
         ({"theme": None}, "'theme' must be one of light, dark, auto"),
         ({"theme": ["dark"]}, "'theme' must be one of light, dark, auto"),
         ({"lang": "fr"}, "'lang' must be one of en, ja"),
         ({"lang": None}, "'lang' must be one of en, ja"),
+        ({"titles": "off"}, "'titles' must be one of show, hide"),
+        ({"titles": True}, "'titles' must be one of show, hide"),
         ({"update_check_at_launch": False}, "unknown setting 'update_check_at_launch'"),
         ({"color": "dark"}, "unknown setting 'color'"),
     ])
@@ -114,6 +134,14 @@ class TestScript:
         _write(store, {"theme": "</script>", "lang": "<b>"})
         first = UiSettings(store).script().split(b"\n", 1)[0]
         assert first == b'window.analyzeSettingsStored = {"theme": "auto", "lang": null};'
+
+    def test_a_hidden_titles_mode_is_passed_to_the_page(self, store):
+        _write(store, {"titles": "hide"})
+        first = UiSettings(store).script().split(b"\n", 1)[0]
+        assert first == b'window.analyzeSettingsStored = {"theme": "auto", "lang": null, "titles": "hide"};'
+
+    def test_the_page_reads_a_missing_titles_mode_as_show(self):
+        assert 'titles: stored.titles || "show",' in SETTINGS_JS.read_text(encoding="utf-8")
 
 
 class _Event:

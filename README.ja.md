@@ -20,7 +20,7 @@ analyze-loudness / analyze-spectrum (以下 consumer) で共有するユーテ�
 - `json_util.py` — `json_safe()` (NaN/Infinity を None に変換)
 - `update.py` — 自動更新のクライアント (`UpdateConfig`、`Updater`、`hold_instance_mutex()`)。GitHub の最新の Release の `latest.json` を確認し、インストーラーを取得して Ed25519 署名を検証し、Windows はインストーラー、macOS は `.app` の入れ替えで適用する。更新の流れは [docs/auto-update.ja.md](docs/auto-update.ja.md) にある
 - `settings.py` — 製品ごとのユーザー設定ファイル (JSON) の読み書き (`SettingsStore`、`settings_dir()`)。自動更新の「起動時に確認」と、テーマ・言語を置く
-- `ui_settings.py` — テーマと言語の設定 (`UiSettings`)。値の検証、pywebview のウィンドウの背景色、ページへ保存値を渡すスクリプト。`show_window_color_until_paint()` は macOS で、ページが描かれるまでウィンドウの背景色を見せる
+- `ui_settings.py` — テーマ・言語・タイトルの表示の設定 (`UiSettings`)。値の検証、pywebview のウィンドウの背景色、ページへ保存値を渡すスクリプト。`show_window_color_until_paint()` は macOS で、ページが描かれるまでウィンドウの背景色を見せる
 - `ed25519.py` — Ed25519 署名の検証 (RFC 8032、純 Python。検証のみ)
 - `update_manifest.py` — 継続的インテグレーション (CI) で `latest.json` を作って署名するコマンドラインツール (CLI) (`python -m analyze_common.update_manifest sign | public-key`)。署名は `openssl pkeyutl -rawin`
 - `ffmpeg_release.py` — 同梱する ffmpeg / ffprobe の固定値 (consumer の `build_assets/ffmpeg.json`) の読み書き、semnil/ffmpeg-macos-build のリリース (macOS) と BtbN/FFmpeg-Builds (Windows) からの取得と SHA256 の照合、新しいビルドの検出 (`python -m analyze_common.ffmpeg_release detect`)
@@ -33,7 +33,7 @@ analyze-loudness / analyze-spectrum (以下 consumer) で共有するユーテ�
 - `testing/` — consumer が自分のリポジトリに対して走らせるテスト: `release.yaml` と `requirements/*.txt` (`release_workflow`)、`THIRD_PARTY_LICENSES.txt` が書く OS ごとの ffmpeg のライセンスと、そこが挙げるライセンスの全文とその同梱、macOS のビルドのライブラリーの通知の同梱 (`third_party_licenses`)、yt-dlp に対する yt-dlp-ejs (`yt_dlp_ejs`)、canvas の文字のフォントファミリー (`chart_font`)。consumer の `tests/conftest.py` が `testing.configure()` を呼ぶ
 - `web/__init__.py` — `web/` のファイルのパス (`WEB_DIR`、`COMMON_CSS`、`SETTINGS_JS`、`UPDATE_JS`、`I18N_JS`、`BOOT_JS`、`UI_JS`)
 - `web/common.css` — 両 GUI 共通の CSS 変数と部品のスタイル。パスは `COMMON_CSS`
-- `web/settings.js` — 両 GUI 共通の、保存したテーマと言語の受け取りと保存 (`window.analyzeSettings`)。パスは `SETTINGS_JS`
+- `web/settings.js` — 両 GUI 共通の、保存したテーマ・言語・タイトルの表示の受け取りと保存 (`window.analyzeSettings`)。パスは `SETTINGS_JS`
 - `web/update.js` — 両 GUI 共通の設定ボタン・設定ダイアログ・更新の確認の流れ。パスは `UPDATE_JS`
 - `web/i18n.js` — 両 GUI が共有する en / ja の翻訳。GUI の `i18n.js` が辞書を `window.analyzeI18n.install()` に渡し、`window.i18n` ができる。パスは `I18N_JS`
 - `web/boot.js` — CSS を描く前に、テーマと言語を `<html>` に付ける。パスは `BOOT_JS`

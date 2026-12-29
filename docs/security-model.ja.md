@@ -52,7 +52,7 @@ analyze-loudness と analyze-spectrum に共通する入口、両アプリが取
 
 ## Data and network
 
-- テーマ、言語、「Check at launch」は、利用者の設定ファイル (`settings.json`) に置く。利用者が保存した結果の JSON と画像は、保存した場所に残る (CM-08)。一時ファイルが消える条件は CM-10 と CM-11 にある
+- テーマ、言語、タイトルの表示、「Check at launch」は、利用者の設定ファイル (`settings.json`) に置く。利用者が保存した結果の JSON と画像は、保存した場所に残る (CM-08)。一時ファイルが消える条件は CM-10 と CM-11 にある
 - 認証のトークンも Cookie も無い。ローカルのエンドポイントは認証を持たず、Host と Content-Type の検査だけを行う
 - 外部のネットワークのインターフェースで待ち受けるものは無い
 - アプリが自分から行う外向きの接続は、起動時の更新の確認 (github.com の `latest.json`) だけで、設定で止められる

@@ -207,7 +207,7 @@ graph LR
     src --> s_win["window.py<br>setup of the process and the window for one OS: set_app_user_model_id() and<br>centered_window_position() (Windows), run_atexit_on_app_quit() (macOS)"]
     src --> s_tmp["tempdirs.py<br>InstanceLock, sweep_orphan_tempdirs(): which instances of a program run,<br>and the sweep of the temp folders a killed one left behind"]
     src --> s_set["settings.py<br>SettingsStore, settings_dir(): per-OS user settings file (JSON)"]
-    src --> s_ui["ui_settings.py<br>UiSettings: theme and language settings (value validation, window background color,<br>script handed to the page), show_window_color_until_paint()"]
+    src --> s_ui["ui_settings.py<br>UiSettings: theme, language and titles settings (value validation, window background color,<br>script handed to the page), show_window_color_until_paint()"]
     src --> s_test["testing/<br>tests the consumers run on their own repository (configure() from the consumer's conftest.py)"]
     s_test --> s_test_init["__init__.py<br>configure()"]
     s_test --> s_test_rw["release_workflow.py<br>release.yaml and requirements/*.txt"]
@@ -217,7 +217,7 @@ graph LR
     src --> web["web/"]
     web --> w_init["__init__.py<br>WEB_DIR, COMMON_CSS, UPDATE_JS, SETTINGS_JS, I18N_JS, BOOT_JS, UI_JS"]
     web --> w_css["common.css<br>CSS shared by both GUIs (shared variables + shared components)"]
-    web --> w_set["settings.js<br>shared by both GUIs: receiving and saving the stored theme and language (window.analyzeSettings)"]
+    web --> w_set["settings.js<br>shared by both GUIs: receiving and saving the stored theme, language and titles mode (window.analyzeSettings)"]
     web --> w_i18n["i18n.js<br>shared by both GUIs: window.analyzeI18n.install(DICT), which sets window.i18n<br>(t / tr / lang / setLang / onChange / applyStatic)"]
     web --> w_boot["boot.js<br>shared by both GUIs: the theme and the language on the html element before the CSS paints"]
     web --> w_ui["ui.js<br>shared by both GUIs: the fonts of canvas text, the most tracks of a comparison, icons, the theme toggle's drawing,<br>the input bar's button icons, the comparison queue's rows, the result title row, tooltips,<br>reserved button widths, the drop overlay's text, the status area's error line"]
@@ -261,7 +261,7 @@ graph LR
 | `find_executable()` | platform | absolute path of a program found in the absolute entries of PATH (Windows: `name.exe`, others: an executable `name`), or `None` |
 | `SettingsStore` | settings | reading and writing settings kept in one JSON file (a broken file is read as the defaults with a warning, a write replaces the file from a temporary file) |
 | `settings_dir()` | settings | per-product user settings folder (Windows: `%APPDATA%`, macOS: `~/Library/Application Support`, others: `$XDG_CONFIG_HOME` or `~/.config`) |
-| `UiSettings` | ui_settings | reading and writing the theme (`theme`) and language (`lang`) kept in `SettingsStore` (`values()` / `update()`), the window's background color (`background_color()`), the body of `/common/settings.js` (`script()`) |
+| `UiSettings` | ui_settings | reading and writing the theme (`theme`), the language (`lang`) and the titles mode (`titles`) kept in `SettingsStore` (`values()` / `update()`), the window's background color (`background_color()`), the body of `/common/settings.js` (`script()`) |
 | `show_window_color_until_paint()` | ui_settings | macOS: shows the pywebview window's `background_color` until the page paints (removes WKWebView's white background) |
 | `is_dark_mode()` | theme | OS dark mode detection (Win: registry, macOS: defaults, Linux: gsettings/kreadconfig5) |
 | `ffmpeg_kwargs()` | ffmpeg | subprocess_kwargs() + LC_ALL=C (for ffmpeg/ffprobe) |
@@ -279,7 +279,7 @@ graph LR
 | `hold_instance_mutex()` | update | Windows: holds the named mutex the installer waits for |
 | `COMMON_CSS` | web | path of the shared CSS that both GUIs load before `style.css` |
 | `UPDATE_JS` | web | path of the settings dialog and update check UI that both GUIs serve as `/common/update.js` |
-| `SETTINGS_JS` | web | path of the script that receives and saves the theme and language, which `UiSettings.script()` appends after the stored values |
+| `SETTINGS_JS` | web | path of the script that receives and saves the theme, the language and the titles mode, which `UiSettings.script()` appends after the stored values |
 | `I18N_JS` | web | path of the translation script both GUIs serve as `/common/i18n.js` and load before their own `i18n.js` (the dictionary) |
 | `BOOT_JS` | web | path of the script both GUIs serve as `/common/boot.js` and load in `<head>` after their `i18n.js`: the theme and the language on `<html>` before the CSS paints |
 | `UI_JS` | web | path of the UI helpers both GUIs serve as `/common/ui.js` and load before their `main.js` |

@@ -79,6 +79,18 @@ graph LR
 - アクセントの色は、analyze-loudness が紫 (`#9C27B0`)、analyze-spectrum が青 (`#1565C0`)
 - アイコンは、`common/ui.js` の `_createIcon()` が作る SVG
 
+### Hidden titles
+
+ツールバーの目のボタンは、画面や画像をほかの人に見せるときのために、音源のタイトル・URL・ファイルのパスを伏せる。選択は、設定ファイルの `titles` に残す。
+
+- ボタンは `common/ui.js` の `_addTitlesToggle(onChange)` が作り、`<html>` の `data-titles` が今の状態 (`show` / `hide`) を示す。`onChange` が、待ち行列と結果を描き直す
+- 比較のトラックのタイトルと、待ち行列の行の音源は、「Track n」(`_hiddenTrackName()`) に替わる。単体の結果の見出しは、一般の見出しになる。保存する画像も、同じ名前で描く
+- 結果のデータは名前を持ったままなので、表示に戻すと名前も戻る。保存した JSON には、タイトルと音源が入る
+- 保存するファイルの名前は、タイトルの代わりに分析の日時 (`_hiddenFileName()`) になる
+- 進捗のイベントは、音源を `message` と分けて `name` で送る。ステータス行は `_setNamedStatus()` が書き、伏せている間は `common.css` が名前を消すので、分析の途中で切り替えてもすぐに効く
+- URL の入力欄は、利用者がそこをクリックするか入力するまで、文字を点で表示する。`_fillUrlInput()` は、利用者が打ったのではない音源を入力欄に入れて、もう一度伏せる (ページがその後でフォーカスを入力欄へ移すため)
+- エラーの行は、音源の名前を伏せない。利用者が直す相手が、その音源だからである
+
 ### Translation (English / Japanese)
 
 それぞれのアプリの `frontend/i18n.js` が、辞書を `window.analyzeI18n.install(DICT)` (`common/i18n.js`) に渡し、`window.i18n` (`t`・`tr`・`lang`・`setLang`・`onChange`・`applyStatic`) ができる。
@@ -93,6 +105,7 @@ graph LR
 <div class="toolbar"> <!-- </main> の後ろ。右上に固定 -->
   <button id="lang-toggle" class="lang-toggle"></button>
   <button id="theme-toggle" class="theme-toggle"></button>
+  <!-- タイトルのボタンは main.js が先頭に足す (_addTitlesToggle()) -->
   <!-- 設定のボタンは common/update.js が足す -->
 </div>
 ```
@@ -103,11 +116,11 @@ graph LR
 
 - 入力欄のボタン (`.input-bar button`): 高さ 44px 以上、padding 10px 24px
 - 比較バーと結果欄のボタン (`.compare-bar button`・`.save-btn`・`.copy-btn`): 高さ 36px 以上、padding 6px 20px
-- ツールバーのボタン (`.lang-toggle`・`.theme-toggle`): 高さ 44px 以上、角丸 22px
+- ツールバーのボタン (`.lang-toggle`・`.theme-toggle`・`.titles-toggle`): 高さ 44px 以上、角丸 22px
 - 無効のボタン: opacity 0.5、`cursor: not-allowed`
 - Cancel になっている間の Analyze のボタン (`.cancelling`): `--danger` / `--danger-fg`
 - フォーカスリング: `outline: 2px solid var(--focus-ring); outline-offset: 2px`
-- `h1` (それぞれの `style.css`): padding 0 120px、font-size 1.6rem (幅 480px 以下では 1.2rem)
+- `h1` (それぞれの `style.css`): padding 0 120px、font-size 1.6rem (幅 480px 以下では 1.2rem)。`h1` とツールバーが横に並ばない幅 (analyze-loudness は 1080px 以下、analyze-spectrum は 760px 以下) では、`h1` をツールバーの下に置く。この幅は、測った字体の中で一番広いもの (Verdana と Hiragino Sans: 1071px と 743px。macOS でのページのフォント: 951px と 692px) に合わせた
 - ページのフォント: `-apple-system, "Segoe UI", "Meiryo", system-ui, sans-serif`
 
 ## Build
@@ -356,7 +369,7 @@ subprocess は `LC_ALL=C` で走らせる。ロケールごとの翻訳 ("Dunkel
 
 ### Shared frontend scripts (web)
 
-利用側の `index.html` は、`<head>` で次の順に読み込む: `common/settings.js`、`common/i18n.js`、自分の `i18n.js` (`window.analyzeI18n.install(DICT)` を呼ぶ)、`common/boot.js`、その後に `common/common.css` を自分の `style.css` の前に。`<body>` の終わりでは、`common/ui.js` と `common/update.js` を自分の `main.js` の前に読み込む。`ui.js` は classic script で、その関数 (`_createIcon()`、`_applyThemeMode()`、`_applyButtonIcons()`、`_createTrackRow()`、`_replaceTrackRows()`、`_redrawKeepingFocus()`、`_afterResize()`、`_createTitleRow()`、`_addTip()`、`_reserveButtonWidth()`、`_classButtonWidth()`、`_renderError()` など) は、`main.js` が呼ぶグローバルである。`ui.js` は、`window.i18n` と、利用側の辞書の i18n のキー `theme.title.*`、`theme.aria_state.*`、`track.tag_*`、`track.move_up`、`track.move_down`、`track.remove`、`drop.overlay`、`err.prefix`、`btn.copy*` を読む。
+利用側の `index.html` は、`<head>` で次の順に読み込む: `common/settings.js`、`common/i18n.js`、自分の `i18n.js` (`window.analyzeI18n.install(DICT)` を呼ぶ)、`common/boot.js`、その後に `common/common.css` を自分の `style.css` の前に。`<body>` の終わりでは、`common/ui.js` と `common/update.js` を自分の `main.js` の前に読み込む。`ui.js` は classic script で、その関数 (`_createIcon()`、`_applyThemeMode()`、`_applyButtonIcons()`、`_addTitlesToggle()`、`_fillUrlInput()`、`_setNamedStatus()`、`_createTrackRow()`、`_replaceTrackRows()`、`_redrawKeepingFocus()`、`_afterResize()`、`_createTitleRow()`、`_addTip()`、`_reserveButtonWidth()`、`_classButtonWidth()`、`_renderError()` など) は、`main.js` が呼ぶグローバルである。`ui.js` は、`window.i18n` と、利用側の辞書の i18n のキー `theme.title.*`、`theme.aria_state.*`、`track.tag_*`、`track.move_up`、`track.move_down`、`track.remove`、`track.name`、`titles.title.*`、`titles.aria_state.*`、`drop.overlay`、`err.prefix`、`btn.copy*` を読む。
 
 `common.css` は、どのボタンと入力部品 (`button`、`input`、`select`、`textarea`) にも、エンジンの既定のコントロール用フォントの代わりに、`font-family: inherit` でページのフォントを与える。
 
@@ -366,7 +379,7 @@ canvas はページのフォントを引き継がないので、`ui.js` が `CHA
 
 - `common.css` は、入力欄と比較バーのどのボタンにも、形と、役割ごとの面の色を与える: Browse と Clear All は中立 (`--neutral-*`)、Add Track は緑 (`--add-*`)。この 2 つはここで定義する。Analyze と Load JSON は、利用側の `style.css` から取る (`--primary-bg` / `--primary-bg-hover` / `--primary-fg`、`--load-bg` / `--load-bg-hover` / `--load-fg`)。そのため、それぞれのアプリは自分のアクセントの色を保つ。ダークテーマでは、hover で面が明るくなる。幅 900 CSS px 以下では、入力欄が折り返す: 入力欄が 1 行を占め、ボタンはその下の行に並ぶ。待ち行列の行は、`style.css` の `--track-bg`、`--track-tag-bg`、`--track-tag-fg`、`--track-remove` を読む
 - `_applyButtonIcons()` は、Browse にフォルダーのアイコン、Load JSON に文書のアイコンを付ける。ラベルはボタンの中の `<span data-i18n>` なので、翻訳の処理はアイコンを残す。`main.js` は、ボタンの幅を確保する前にこれを呼ぶ。アイコンは、`main.js` が走ったときに、テーマのボタンのアイコンと一緒に現れる。Chromium (WebView2) はその前にページを描くことがあるので、Windows では、最初のフレームでこれらのボタンにアイコンが無いことがある
-- `_createTrackRow(track, on)` は、待ち行列の 1 行を作る: トラックの色、番号、種類のタグ (URL / FILE / JSON)、音源、上へ / 下へ / 削除のボタン (`.track-btn`。`data-action` は up / down / remove。その行ができない移動の場所は、隠したプレースホルダーになる)。利用側は、それぞれの音源の種類を決め、行を `_replaceTrackRows(list, rows, move)` で入れ (`move` は、それらの行のトラックを入れ替えた後の `{from, to}`)、テーマや言語が変わったときに描き直す。`_replaceTrackRows()` は、フォーカスのあった行のボタンのフォーカスを、同じ位置の行 (待ち行列が短くなったときは最後の行) の、同じアクションのボタンに渡す。そのアクションのボタンが今そこに無いときは、その行の削除のボタンに渡す。移動の後は、フォーカスがそのトラックについてもう一方の行へ行く。そこに同じアクションのボタンが無いとき (先頭か末尾への移動) は、行そのものがフォーカスを受け取るので、もう一度キーを押しても何も起きない
+- `_createTrackRow(track, on)` は、待ち行列の 1 行を作る: トラックの色、番号、種類のタグ (URL / FILE / JSON)、音源 (タイトルを伏せている間は「Track n」)、上へ / 下へ / 削除のボタン (`.track-btn`。`data-action` は up / down / remove。その行ができない移動の場所は、隠したプレースホルダーになる)。利用側は、それぞれの音源の種類を決め、行を `_replaceTrackRows(list, rows, move)` で入れ (`move` は、それらの行のトラックを入れ替えた後の `{from, to}`)、テーマ・言語・タイトルの表示が変わったときに描き直す。`_replaceTrackRows()` は、フォーカスのあった行のボタンのフォーカスを、同じ位置の行 (待ち行列が短くなったときは最後の行) の、同じアクションのボタンに渡す。そのアクションのボタンが今そこに無いときは、その行の削除のボタンに渡す。移動の後は、フォーカスがそのトラックについてもう一方の行へ行く。そこに同じアクションのボタンが無いとき (先頭か末尾への移動) は、行そのものがフォーカスを受け取るので、もう一度キーを押しても何も起きない
 
 ステータス欄 (`#status`) には、2 つの GUI で同じ決まりがある: 1 行分の高さを確保するので、結果は同じ位置から始まる。
 

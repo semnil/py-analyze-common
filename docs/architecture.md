@@ -79,6 +79,18 @@ The theme is switched with CSS variables under `[data-theme="dark"]`. The shared
 - The accent color is purple (`#9C27B0`) in analyze-loudness and blue (`#1565C0`) in analyze-spectrum
 - Icons are SVG made by `_createIcon()` in `common/ui.js`
 
+### Hidden titles
+
+The eye button in the toolbar hides the titles, the URLs and the file paths of the sources, for a screen or an image that other people see. The choice is kept as `titles` in the settings file.
+
+- `_addTitlesToggle(onChange)` in `common/ui.js` makes the button, and `data-titles` on `<html>` says the mode (`show` / `hide`). `onChange` draws the queue and the result again
+- "Track n" (`_hiddenTrackName()`) stands for the title of a compared track and for the source of a queue row, and the heading of a single result is the general one. The saved image is drawn from the same names
+- The result itself keeps its names: showing the titles again brings them back, and a saved JSON holds the title and the source
+- The name of a saved file is the time of the analysis (`_hiddenFileName()`) in place of the title
+- A progress event carries the source in `name`, apart from `message`. `_setNamedStatus()` writes the line, and `common.css` leaves the name out while the titles are hidden, so a switch during an analysis takes effect at once
+- The URL field shows dots until the user clicks or types there. `_fillUrlInput()` puts a source the user did not type in the field and covers it again, because the page then moves the focus to the field
+- Error lines keep the source they name, because the source is what the user has to correct
+
 ### Translation (English / Japanese)
 
 Each app's `frontend/i18n.js` hands its dictionary to `window.analyzeI18n.install(DICT)` (`common/i18n.js`), which makes `window.i18n` (`t`, `tr`, `lang`, `setLang`, `onChange`, `applyStatic`).
@@ -93,6 +105,7 @@ Each app's `frontend/i18n.js` hands its dictionary to `window.analyzeI18n.instal
 <div class="toolbar"> <!-- after </main>; fixed at the top right -->
   <button id="lang-toggle" class="lang-toggle"></button>
   <button id="theme-toggle" class="theme-toggle"></button>
+  <!-- main.js puts the titles button at the start (_addTitlesToggle()) -->
   <!-- common/update.js appends the settings button -->
 </div>
 ```
@@ -103,11 +116,11 @@ Each app's `frontend/i18n.js` hands its dictionary to `window.analyzeI18n.instal
 
 - Input bar buttons (`.input-bar button`): at least 44px high, padding 10px 24px
 - Compare bar and result buttons (`.compare-bar button`, `.save-btn`, `.copy-btn`): at least 36px high, padding 6px 20px
-- Toolbar buttons (`.lang-toggle`, `.theme-toggle`): at least 44px high, radius 22px
+- Toolbar buttons (`.lang-toggle`, `.theme-toggle`, `.titles-toggle`): at least 44px high, radius 22px
 - A disabled button: opacity 0.5, `cursor: not-allowed`
 - The Analyze button while it is Cancel (`.cancelling`): `--danger` / `--danger-fg`
 - Focus ring: `outline: 2px solid var(--focus-ring); outline-offset: 2px`
-- `h1` (each `style.css`): padding 0 120px, font size 1.6rem (1.2rem at 480px wide and narrower)
+- `h1` (each `style.css`): padding 0 120px, font size 1.6rem (1.2rem at 480px wide and narrower). In a window too narrow for the `h1` and the toolbar side by side (1080px wide and narrower in analyze-loudness, 760px in analyze-spectrum), the `h1` goes below the toolbar. The widths leave room for the widest of the fonts measured (Verdana and Hiragino Sans: 1071px and 743px; the page's font on macOS: 951px and 692px)
 - The page's font: `-apple-system, "Segoe UI", "Meiryo", system-ui, sans-serif`
 
 ## Build
@@ -356,7 +369,7 @@ The consumer's `AnalyzeHandler` extends `GuiHandler`: it sets `frontend_dir`, `s
 
 ### Shared frontend scripts (web)
 
-The consumer's `index.html` loads, in `<head>`: `common/settings.js`, `common/i18n.js`, its own `i18n.js` (which calls `window.analyzeI18n.install(DICT)`), `common/boot.js`, then `common/common.css` before its `style.css`; and at the end of `<body>`: `common/ui.js` and `common/update.js` before its `main.js`. `ui.js` is a classic script whose functions (`_createIcon()`, `_applyThemeMode()`, `_applyButtonIcons()`, `_createTrackRow()`, `_replaceTrackRows()`, `_redrawKeepingFocus()`, `_afterResize()`, `_createTitleRow()`, `_addTip()`, `_reserveButtonWidth()`, `_classButtonWidth()`, `_renderError()` and the others) are globals that `main.js` calls; it reads `window.i18n` and the i18n keys `theme.title.*`, `theme.aria_state.*`, `track.tag_*`, `track.move_up`, `track.move_down`, `track.remove`, `drop.overlay`, `err.prefix` and `btn.copy*` of the consumer's dictionary.
+The consumer's `index.html` loads, in `<head>`: `common/settings.js`, `common/i18n.js`, its own `i18n.js` (which calls `window.analyzeI18n.install(DICT)`), `common/boot.js`, then `common/common.css` before its `style.css`; and at the end of `<body>`: `common/ui.js` and `common/update.js` before its `main.js`. `ui.js` is a classic script whose functions (`_createIcon()`, `_applyThemeMode()`, `_applyButtonIcons()`, `_addTitlesToggle()`, `_fillUrlInput()`, `_setNamedStatus()`, `_createTrackRow()`, `_replaceTrackRows()`, `_redrawKeepingFocus()`, `_afterResize()`, `_createTitleRow()`, `_addTip()`, `_reserveButtonWidth()`, `_classButtonWidth()`, `_renderError()` and the others) are globals that `main.js` calls; it reads `window.i18n` and the i18n keys `theme.title.*`, `theme.aria_state.*`, `track.tag_*`, `track.move_up`, `track.move_down`, `track.remove`, `track.name`, `titles.title.*`, `titles.aria_state.*`, `drop.overlay`, `err.prefix` and `btn.copy*` of the consumer's dictionary.
 
 `common.css` gives every button and field (`button`, `input`, `select`, `textarea`) the page's font with `font-family: inherit`, instead of the engine's default control font.
 
@@ -366,7 +379,7 @@ The input bar (`#browse-btn`, `#submit-btn`, `#add-btn`, `#load-btn`), the compa
 
 - `common.css` gives every button of the input bar and the compare bar its shape and a face by role: Browse and Clear All neutral (`--neutral-*`), Add Track green (`--add-*`), both defined here; Analyze and Load JSON from the consumer's `style.css` (`--primary-bg` / `--primary-bg-hover` / `--primary-fg`, `--load-bg` / `--load-bg-hover` / `--load-fg`), so each app keeps its accent. In the dark theme hover makes a face lighter. At 900 CSS px wide and narrower the bar wraps: the field takes a row of its own and the buttons share the row below it. The queue rows read `--track-bg`, `--track-tag-bg`, `--track-tag-fg` and `--track-remove` from `style.css`
 - `_applyButtonIcons()` puts a folder icon on Browse and a document icon on Load JSON; their labels are `<span data-i18n>` inside the button, so the translation pass keeps the icon. `main.js` calls it before reserving the button widths. The icons appear when `main.js` runs, together with the theme toggle's icon. Chromium (WebView2) can paint the page before that, so on Windows the first frame can show these buttons without their icons
-- `_createTrackRow(track, on)` makes one queue row: the track's color, its number, a tag of its kind (URL / FILE / JSON), its source, and the move up / move down / remove buttons (`.track-btn` with `data-action` up / down / remove; the slot of a move the row cannot make is a hidden placeholder). The consumer decides the kind of each source, puts the rows in with `_replaceTrackRows(list, rows, move)` (`move` is `{from, to}` after it swapped the tracks of those rows) and redraws them on a theme or language change. `_replaceTrackRows()` hands a focused row button's focus to the button with the same action in the row at the same position (the last row when the queue got shorter), or to that row's remove button when that action has no button there now. After a move the focus follows its track to the other row, and the row itself takes it when the same action has no button there (a move to the top or the bottom), so a further key press does nothing
+- `_createTrackRow(track, on)` makes one queue row: the track's color, its number, a tag of its kind (URL / FILE / JSON), its source ("Track n" while the titles are hidden), and the move up / move down / remove buttons (`.track-btn` with `data-action` up / down / remove; the slot of a move the row cannot make is a hidden placeholder). The consumer decides the kind of each source, puts the rows in with `_replaceTrackRows(list, rows, move)` (`move` is `{from, to}` after it swapped the tracks of those rows) and redraws them on a change of the theme, the language or the titles mode. `_replaceTrackRows()` hands a focused row button's focus to the button with the same action in the row at the same position (the last row when the queue got shorter), or to that row's remove button when that action has no button there now. After a move the focus follows its track to the other row, and the row itself takes it when the same action has no button there (a move to the top or the bottom), so a further key press does nothing
 
 The status area (`#status`) has the same rule in both GUIs: one line's height reserved, so the results start at the same place.
 

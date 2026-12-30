@@ -179,6 +179,25 @@ class TestUpdateJs:
             assert selector in css
 
 
+class TestTitlesMode:
+    """What ui.js and common.css agree on; the consumers' browser tests run it."""
+
+    def test_names_and_the_url_field_are_covered_by_the_attribute_ui_js_sets(self):
+        from analyze_common import UI_JS
+        css, js = COMMON_CSS.read_text(encoding="utf-8"), UI_JS.read_text(encoding="utf-8")
+        assert '[data-titles="hide"] #url-input:not(.revealed):not(:placeholder-shown) { -webkit-text-security: disc; }' in css
+        assert '[data-titles="hide"] .status-name { display: none; }' in css
+        assert 'setAttribute("data-titles", _titlesMode)' in js
+        assert 'named.className = "status-name";' in js
+        assert js.count('classList.add("revealed")') == 1 and js.count('classList.remove("revealed")') == 2
+
+    def test_the_button_looks_like_the_other_toolbar_buttons(self):
+        css = COMMON_CSS.read_text(encoding="utf-8")
+        for theme, titles in ((".theme-toggle,", ".titles-toggle,"), (".theme-toggle:hover,", ".titles-toggle:hover,"),
+                              (".theme-toggle svg,", ".titles-toggle svg,")):
+            assert css.count(theme) == css.count(titles) == 1
+
+
 class TestSharedScripts:
     def test_files_ship_next_to_module(self):
         from analyze_common import BOOT_JS, I18N_JS, UI_JS

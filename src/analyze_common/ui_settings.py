@@ -1,4 +1,4 @@
-"""The theme and the language the user picked in an analyze-* GUI.
+"""The theme, the language and the titles mode the user picked in an analyze-* GUI.
 
 They live in the app's SettingsStore, next to the update settings, because the
 webview's own storage does not survive a restart (see settings.py).  The page
@@ -17,21 +17,24 @@ from analyze_common.web import SETTINGS_JS
 
 THEME_KEY = "theme"
 LANG_KEY = "lang"
+TITLES_KEY = "titles"
 THEMES = ("light", "dark", "auto")
 LANGS = ("en", "ja")
+TITLES = ("show", "hide")
 
 # The window's color before the page paints: --bg of web/common.css per theme.
 BG_LIGHT = "#fafafa"
 BG_DARK = "#1a1a2e"
 
-_CHOICES = {THEME_KEY: THEMES, LANG_KEY: LANGS}
+_CHOICES = {THEME_KEY: THEMES, LANG_KEY: LANGS, TITLES_KEY: TITLES}
 
 
 class UiSettings:
-    """Reads and writes the theme and the language in ``settings``.
+    """Reads and writes the theme, the language and the titles mode in ``settings``.
 
     A missing or unknown stored theme reads as "auto".  A missing or unknown
     stored language reads as None, and the page then follows the OS language.
+    A missing or unknown stored titles mode reads as "show".
     """
 
     def __init__(self, settings: SettingsStore):
@@ -45,18 +48,26 @@ class UiSettings:
         value = self.settings.get(LANG_KEY, None)
         return value if value in LANGS else None
 
+    def titles(self) -> str:
+        value = self.settings.get(TITLES_KEY, None)
+        return value if value in TITLES else "show"
+
     def values(self) -> dict:
-        return {THEME_KEY: self.theme(), LANG_KEY: self.lang()}
+        """The theme and the language, and the titles mode while titles are hidden."""
+        values = {THEME_KEY: self.theme(), LANG_KEY: self.lang()}
+        if self.titles() == "hide":
+            values[TITLES_KEY] = "hide"
+        return values
 
     def update(self, changes) -> dict:
-        """Store the one setting in ``changes`` ({"theme": ...} or {"lang": ...})
-        and return ``values()``.
+        """Store the one setting in ``changes`` ({"theme": ...}, {"lang": ...} or
+        {"titles": ...}) and return ``values()``.
 
         Raises ValueError, without writing, when ``changes`` holds anything
         else, and OSError when the file cannot be written.
         """
         if not isinstance(changes, dict) or len(changes) != 1:
-            raise ValueError(f"expected one of '{THEME_KEY}' or '{LANG_KEY}'")
+            raise ValueError(f"expected one of '{THEME_KEY}', '{LANG_KEY}' or '{TITLES_KEY}'")
         ((name, value),) = changes.items()
         choices = _CHOICES.get(name)
         if choices is None:

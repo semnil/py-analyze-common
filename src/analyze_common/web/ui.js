@@ -47,6 +47,90 @@ var _BUTTON_ICON_SHAPES = {
   ],
 };
 
+// An eye while titles are shown, the same eye struck through while they are hidden.
+var _TITLES_ICON_SHAPES = {
+  show: [
+    ["path", { d: "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z" }],
+    ["circle", { cx: 12, cy: 12, r: 3 }],
+  ],
+  hide: [
+    ["path", { d: "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z" }],
+    ["circle", { cx: 12, cy: 12, r: 3 }],
+    ["path", { d: "M4 20 20 4" }],
+  ],
+};
+
+var _titlesMode = (window.analyzeSettings || {}).titles === "hide" ? "hide" : "show";
+
+// True while the page shows "Track n" in place of a source's title and names no source.
+function _titlesHidden() {
+  return _titlesMode === "hide";
+}
+
+// What stands for the title of track n (counted from 1) while titles are hidden.
+function _hiddenTrackName(n) {
+  return window.i18n.t("track.name", { n: n });
+}
+
+// The name part of a saved file while titles are hidden: the time of the analysis (20261230-141203), or "result" when the
+// result does not say it.
+function _hiddenFileName(analyzedAt) {
+  const d = new Date(analyzedAt);
+  if (!analyzedAt || isNaN(d)) return "result";
+  const two = v => String(v).padStart(2, "0");
+  return "" + d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) + "-" + two(d.getHours()) + two(d.getMinutes()) + two(d.getSeconds());
+}
+
+// Marks <html> with the titles mode and redraws the #titles-toggle button (icon, title, aria-label).
+function _applyTitlesMode() {
+  document.documentElement.setAttribute("data-titles", _titlesMode);
+  const btn = document.getElementById("titles-toggle");
+  if (!btn) return;
+  btn.textContent = "";
+  btn.appendChild(_createIcon(_TITLES_ICON_SHAPES[_titlesMode], 18));
+  btn.title = window.i18n.t("titles.title." + _titlesMode);
+  btn.setAttribute("aria-label", window.i18n.t("titles.aria_state." + _titlesMode));
+}
+
+// Puts the button that shows or hides titles at the start of the toolbar.  onChange(mode) runs after each click, with
+// the page already marked.
+function _addTitlesToggle(onChange) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.id = "titles-toggle";
+  btn.className = "titles-toggle";
+  btn.addEventListener("click", function () {
+    _titlesMode = _titlesHidden() ? "show" : "hide";
+    _applyTitlesMode();
+    onChange(_titlesMode);
+  });
+  document.querySelector(".toolbar").prepend(btn);
+  _applyTitlesMode();
+
+  // The page also moves the focus to the URL field, so the focus alone does not uncover its text (common.css).
+  const field = document.getElementById("url-input");
+  ["pointerdown", "input"].forEach(type => field.addEventListener(type, () => field.classList.add("revealed")));
+  field.addEventListener("blur", () => field.classList.remove("revealed"));
+}
+
+// Puts a source the user did not type (a chosen file, the source of a loaded result) in the URL field, covered while titles
+// are hidden even when the user was typing there.
+function _fillUrlInput(source) {
+  const field = document.getElementById("url-input");
+  field.classList.remove("revealed");
+  field.value = source;
+}
+
+// Writes "text: name" to the status line, where the name is a title, a source or a path.  common.css leaves ": name" out
+// while titles are hidden.
+function _setNamedStatus(statusEl, text, name) {
+  statusEl.textContent = text;
+  const named = document.createElement("span");
+  named.className = "status-name";
+  named.textContent = ": " + name;
+  statusEl.appendChild(named);
+}
+
 function _createThemeIcon(mode) {
   return _createIcon(_THEME_ICON_SHAPES[mode], 18);
 }
@@ -95,8 +179,12 @@ function _createTrackRow(track, on) {
 
   const label = document.createElement("span");
   label.className = "track-label";
-  label.textContent = track.label;
-  label.title = track.label;
+  if (_titlesHidden()) {
+    label.textContent = _hiddenTrackName(n);
+  } else {
+    label.textContent = track.label;
+    label.title = track.label;
+  }
   row.appendChild(label);
 
   const first = track.index === 0;

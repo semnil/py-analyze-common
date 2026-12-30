@@ -31,7 +31,7 @@ Both apps are the same kind of desktop app:
 
 The default window of both apps is 1200 x 900. Pressing Analyze moves the source in the field into the queue; one row makes a single analysis and two or more a comparison.
 
-Both apps have: comparison (up to `MAX_TRACKS` tracks, 6), analysis of a local file (a typed path, the file dialog, a dropped file), a cache of results that lasts for the session (in a temp folder), saving a result as JSON and as an image, auto-update ([auto-update.md](auto-update.md)), and the stored theme and language.
+Both apps have: comparison (up to `MAX_TRACKS` tracks, 6), analysis of a local file (a typed path, the file dialog, a dropped file), a cache of results that lasts for the session (in a temp folder), saving a result as JSON and as an image, auto-update ([auto-update.md](auto-update.md)), the stored theme and language, and a mode that hides the names of the sources.
 
 ## GUI endpoints
 
@@ -79,6 +79,18 @@ The theme is switched with CSS variables under `[data-theme="dark"]`. The shared
 - The accent color is purple (`#9C27B0`) in analyze-loudness and blue (`#1565C0`) in analyze-spectrum
 - Icons are SVG made by `_createIcon()` in `common/ui.js`
 
+### Hidden titles
+
+The eye button in the toolbar hides the titles, the URLs and the file paths of the sources, for a screen or an image that other people see. The choice is kept as `titles` in the settings file.
+
+- `_addTitlesToggle(onChange)` in `common/ui.js` makes the button, and `data-titles` on `<html>` says the mode (`show` / `hide`). `onChange` draws the queue and the result again
+- "Track n" (`_hiddenTrackName()`) stands for the title of a compared track and for the source of a queue row, and the heading of a single result is the general one. The saved image is drawn from the same names
+- The result itself keeps its names: showing the titles again brings them back, and a saved JSON holds the title and the source
+- The name of a saved file is the time of the analysis (`_hiddenFileName()`) in place of the title
+- A progress event carries the source in `name`, apart from `message`. `_setNamedStatus()` writes the line, and `common.css` leaves the name out while the titles are hidden, so a switch during an analysis takes effect at once
+- The URL field shows dots until the user clicks or types there. `_fillUrlInput()` puts a source the user did not type in the field and covers it again, because the page then moves the focus to the field
+- Error lines keep the source they name, because the source is what the user has to correct
+
 ### Translation (English / Japanese)
 
 Each app's `frontend/i18n.js` hands its dictionary to `window.analyzeI18n.install(DICT)` (`common/i18n.js`), which makes `window.i18n` (`t`, `tr`, `lang`, `setLang`, `onChange`, `applyStatic`).
@@ -93,6 +105,7 @@ Each app's `frontend/i18n.js` hands its dictionary to `window.analyzeI18n.instal
 <div class="toolbar"> <!-- after </main>; fixed at the top right -->
   <button id="lang-toggle" class="lang-toggle"></button>
   <button id="theme-toggle" class="theme-toggle"></button>
+  <!-- main.js puts the titles button at the start (_addTitlesToggle()) -->
   <!-- common/update.js appends the settings button -->
 </div>
 ```
@@ -103,11 +116,11 @@ Each app's `frontend/i18n.js` hands its dictionary to `window.analyzeI18n.instal
 
 - Input bar buttons (`.input-bar button`): at least 44px high, padding 10px 24px
 - Compare bar and result buttons (`.compare-bar button`, `.save-btn`, `.copy-btn`): at least 36px high, padding 6px 20px
-- Toolbar buttons (`.lang-toggle`, `.theme-toggle`): at least 44px high, radius 22px
+- Toolbar buttons (`.lang-toggle`, `.theme-toggle`, `.titles-toggle`): at least 44px high, radius 22px
 - A disabled button: opacity 0.5, `cursor: not-allowed`
 - The Analyze button while it is Cancel (`.cancelling`): `--danger` / `--danger-fg`
 - Focus ring: `outline: 2px solid var(--focus-ring); outline-offset: 2px`
-- `h1` (each `style.css`): padding 0 120px, font size 1.6rem (1.2rem at 480px wide and narrower)
+- `h1` (each `style.css`): padding 0 120px, font size 1.6rem (1.2rem at 480px wide and narrower). In a window too narrow for the `h1` and the toolbar side by side (1080px wide and narrower in analyze-loudness, 760px in analyze-spectrum), the `h1` goes below the toolbar. The widths leave room for the widest of the fonts measured (Verdana and Hiragino Sans: 1071px and 743px; the page's font on macOS: 951px and 692px)
 - The page's font: `-apple-system, "Segoe UI", "Meiryo", system-ui, sans-serif`
 
 ## Build
@@ -207,7 +220,7 @@ graph LR
     src --> s_win["window.py<br>setup of the process and the window for one OS: set_app_user_model_id() and<br>centered_window_position() (Windows), run_atexit_on_app_quit() (macOS)"]
     src --> s_tmp["tempdirs.py<br>InstanceLock, sweep_orphan_tempdirs(): which instances of a program run,<br>and the sweep of the temp folders a killed one left behind"]
     src --> s_set["settings.py<br>SettingsStore, settings_dir(): per-OS user settings file (JSON)"]
-    src --> s_ui["ui_settings.py<br>UiSettings: theme and language settings (value validation, window background color,<br>script handed to the page), show_window_color_until_paint()"]
+    src --> s_ui["ui_settings.py<br>UiSettings: theme, language and titles settings (value validation, window background color,<br>script handed to the page), show_window_color_until_paint()"]
     src --> s_test["testing/<br>tests the consumers run on their own repository (configure() from the consumer's conftest.py)"]
     s_test --> s_test_init["__init__.py<br>configure()"]
     s_test --> s_test_rw["release_workflow.py<br>release.yaml and requirements/*.txt"]
@@ -217,10 +230,10 @@ graph LR
     src --> web["web/"]
     web --> w_init["__init__.py<br>WEB_DIR, COMMON_CSS, UPDATE_JS, SETTINGS_JS, I18N_JS, BOOT_JS, UI_JS"]
     web --> w_css["common.css<br>CSS shared by both GUIs (shared variables + shared components)"]
-    web --> w_set["settings.js<br>shared by both GUIs: receiving and saving the stored theme and language (window.analyzeSettings)"]
+    web --> w_set["settings.js<br>shared by both GUIs: receiving and saving the stored theme, language and titles mode (window.analyzeSettings)"]
     web --> w_i18n["i18n.js<br>shared by both GUIs: window.analyzeI18n.install(DICT), which sets window.i18n<br>(t / tr / lang / setLang / onChange / applyStatic)"]
     web --> w_boot["boot.js<br>shared by both GUIs: the theme and the language on the html element before the CSS paints"]
-    web --> w_ui["ui.js<br>shared by both GUIs: the fonts of canvas text, the most tracks of a comparison, icons, the theme toggle's drawing,<br>the input bar's button icons, the comparison queue's rows, the result title row, tooltips,<br>reserved button widths, the drop overlay's text, the status area's error line"]
+    web --> w_ui["ui.js<br>shared by both GUIs: the fonts of canvas text, the most tracks of a comparison, icons, the theme toggle's drawing, the titles button,<br>the input bar's button icons, the comparison queue's rows, the result title row, tooltips,<br>reserved button widths, the drop overlay's text, the status area's error line"]
     web --> w_upd["update.js<br>shared by both GUIs: settings button, settings dialog, update check flow"]
     root --> inst["installer/"]
     inst --> inst_iss["auto_update.iss<br>Inno Setup include (waiting and relaunching for an installer started by auto-update)"]
@@ -261,7 +274,7 @@ graph LR
 | `find_executable()` | platform | absolute path of a program found in the absolute entries of PATH (Windows: `name.exe`, others: an executable `name`), or `None` |
 | `SettingsStore` | settings | reading and writing settings kept in one JSON file (a broken file is read as the defaults with a warning, a write replaces the file from a temporary file) |
 | `settings_dir()` | settings | per-product user settings folder (Windows: `%APPDATA%`, macOS: `~/Library/Application Support`, others: `$XDG_CONFIG_HOME` or `~/.config`) |
-| `UiSettings` | ui_settings | reading and writing the theme (`theme`) and language (`lang`) kept in `SettingsStore` (`values()` / `update()`), the window's background color (`background_color()`), the body of `/common/settings.js` (`script()`) |
+| `UiSettings` | ui_settings | reading and writing the theme (`theme`), the language (`lang`) and the titles mode (`titles`) kept in `SettingsStore` (`values()` / `update()`), the window's background color (`background_color()`), the body of `/common/settings.js` (`script()`) |
 | `show_window_color_until_paint()` | ui_settings | macOS: shows the pywebview window's `background_color` until the page paints (removes WKWebView's white background) |
 | `is_dark_mode()` | theme | OS dark mode detection (Win: registry, macOS: defaults, Linux: gsettings/kreadconfig5) |
 | `ffmpeg_kwargs()` | ffmpeg | subprocess_kwargs() + LC_ALL=C (for ffmpeg/ffprobe) |
@@ -279,7 +292,7 @@ graph LR
 | `hold_instance_mutex()` | update | Windows: holds the named mutex the installer waits for |
 | `COMMON_CSS` | web | path of the shared CSS that both GUIs load before `style.css` |
 | `UPDATE_JS` | web | path of the settings dialog and update check UI that both GUIs serve as `/common/update.js` |
-| `SETTINGS_JS` | web | path of the script that receives and saves the theme and language, which `UiSettings.script()` appends after the stored values |
+| `SETTINGS_JS` | web | path of the script that receives and saves the theme, the language and the titles mode, which `UiSettings.script()` appends after the stored values |
 | `I18N_JS` | web | path of the translation script both GUIs serve as `/common/i18n.js` and load before their own `i18n.js` (the dictionary) |
 | `BOOT_JS` | web | path of the script both GUIs serve as `/common/boot.js` and load in `<head>` after their `i18n.js`: the theme and the language on `<html>` before the CSS paints |
 | `UI_JS` | web | path of the UI helpers both GUIs serve as `/common/ui.js` and load before their `main.js` |
@@ -356,7 +369,7 @@ The consumer's `AnalyzeHandler` extends `GuiHandler`: it sets `frontend_dir`, `s
 
 ### Shared frontend scripts (web)
 
-The consumer's `index.html` loads, in `<head>`: `common/settings.js`, `common/i18n.js`, its own `i18n.js` (which calls `window.analyzeI18n.install(DICT)`), `common/boot.js`, then `common/common.css` before its `style.css`; and at the end of `<body>`: `common/ui.js` and `common/update.js` before its `main.js`. `ui.js` is a classic script whose functions (`_createIcon()`, `_applyThemeMode()`, `_applyButtonIcons()`, `_createTrackRow()`, `_replaceTrackRows()`, `_redrawKeepingFocus()`, `_afterResize()`, `_createTitleRow()`, `_addTip()`, `_reserveButtonWidth()`, `_classButtonWidth()`, `_renderError()` and the others) are globals that `main.js` calls; it reads `window.i18n` and the i18n keys `theme.title.*`, `theme.aria_state.*`, `track.tag_*`, `track.move_up`, `track.move_down`, `track.remove`, `drop.overlay`, `err.prefix` and `btn.copy*` of the consumer's dictionary.
+The consumer's `index.html` loads, in `<head>`: `common/settings.js`, `common/i18n.js`, its own `i18n.js` (which calls `window.analyzeI18n.install(DICT)`), `common/boot.js`, then `common/common.css` before its `style.css`; and at the end of `<body>`: `common/ui.js` and `common/update.js` before its `main.js`. `ui.js` is a classic script whose functions (`_createIcon()`, `_applyThemeMode()`, `_applyButtonIcons()`, `_addTitlesToggle()`, `_fillUrlInput()`, `_setNamedStatus()`, `_createTrackRow()`, `_replaceTrackRows()`, `_redrawKeepingFocus()`, `_afterResize()`, `_createTitleRow()`, `_addTip()`, `_reserveButtonWidth()`, `_classButtonWidth()`, `_renderError()` and the others) are globals that `main.js` calls; it reads `window.i18n` and the i18n keys `theme.title.*`, `theme.aria_state.*`, `track.tag_*`, `track.move_up`, `track.move_down`, `track.remove`, `track.name`, `titles.title.*`, `titles.aria_state.*`, `drop.overlay`, `err.prefix` and `btn.copy*` of the consumer's dictionary.
 
 `common.css` gives every button and field (`button`, `input`, `select`, `textarea`) the page's font with `font-family: inherit`, instead of the engine's default control font.
 
@@ -366,7 +379,7 @@ The input bar (`#browse-btn`, `#submit-btn`, `#add-btn`, `#load-btn`), the compa
 
 - `common.css` gives every button of the input bar and the compare bar its shape and a face by role: Browse and Clear All neutral (`--neutral-*`), Add Track green (`--add-*`), both defined here; Analyze and Load JSON from the consumer's `style.css` (`--primary-bg` / `--primary-bg-hover` / `--primary-fg`, `--load-bg` / `--load-bg-hover` / `--load-fg`), so each app keeps its accent. In the dark theme hover makes a face lighter. At 900 CSS px wide and narrower the bar wraps: the field takes a row of its own and the buttons share the row below it. The queue rows read `--track-bg`, `--track-tag-bg`, `--track-tag-fg` and `--track-remove` from `style.css`
 - `_applyButtonIcons()` puts a folder icon on Browse and a document icon on Load JSON; their labels are `<span data-i18n>` inside the button, so the translation pass keeps the icon. `main.js` calls it before reserving the button widths. The icons appear when `main.js` runs, together with the theme toggle's icon. Chromium (WebView2) can paint the page before that, so on Windows the first frame can show these buttons without their icons
-- `_createTrackRow(track, on)` makes one queue row: the track's color, its number, a tag of its kind (URL / FILE / JSON), its source, and the move up / move down / remove buttons (`.track-btn` with `data-action` up / down / remove; the slot of a move the row cannot make is a hidden placeholder). The consumer decides the kind of each source, puts the rows in with `_replaceTrackRows(list, rows, move)` (`move` is `{from, to}` after it swapped the tracks of those rows) and redraws them on a theme or language change. `_replaceTrackRows()` hands a focused row button's focus to the button with the same action in the row at the same position (the last row when the queue got shorter), or to that row's remove button when that action has no button there now. After a move the focus follows its track to the other row, and the row itself takes it when the same action has no button there (a move to the top or the bottom), so a further key press does nothing
+- `_createTrackRow(track, on)` makes one queue row: the track's color, its number, a tag of its kind (URL / FILE / JSON), its source ("Track n" while the titles are hidden), and the move up / move down / remove buttons (`.track-btn` with `data-action` up / down / remove; the slot of a move the row cannot make is a hidden placeholder). The consumer decides the kind of each source, puts the rows in with `_replaceTrackRows(list, rows, move)` (`move` is `{from, to}` after it swapped the tracks of those rows) and redraws them on a change of the theme, the language or the titles mode. `_replaceTrackRows()` hands a focused row button's focus to the button with the same action in the row at the same position (the last row when the queue got shorter), or to that row's remove button when that action has no button there now. After a move the focus follows its track to the other row, and the row itself takes it when the same action has no button there (a move to the top or the bottom), so a further key press does nothing
 
 The status area (`#status`) has the same rule in both GUIs: one line's height reserved, so the results start at the same place.
 

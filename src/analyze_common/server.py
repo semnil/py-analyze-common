@@ -174,8 +174,8 @@ class GuiHandler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def _send_settings_script(self):
-        """The shared settings.js with the stored theme and language, read anew
-        for every page load."""
+        """The shared settings.js with the stored theme, language and titles
+        mode, read anew for every page load."""
         try:
             body = self.ui_settings().script()
         except OSError:

@@ -97,6 +97,7 @@ body .uplot { font-family: inherit; }
 
 .theme-toggle,
 .lang-toggle,
+.titles-toggle,
 .settings-toggle {
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -114,11 +115,19 @@ body .uplot { font-family: inherit; }
 .theme-toggle { font-size: 16px; }
 
 .theme-toggle svg,
+.titles-toggle svg,
 .settings-toggle svg { display: block; margin: 0 auto; }
 
 .theme-toggle:hover,
 .lang-toggle:hover,
+.titles-toggle:hover,
 .settings-toggle:hover { border-color: var(--accent); }
+
+/* While titles are hidden, the URL field shows dots in place of its text
+   unless the user clicked or typed there (.revealed, ui.js), and the status
+   line leaves names out. */
+[data-titles="hide"] #url-input:not(.revealed):not(:placeholder-shown) { -webkit-text-security: disc; }
+[data-titles="hide"] .status-name { display: none; }
 
 /* Settings dialog (update.js) */
 .settings-scrim {

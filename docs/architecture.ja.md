@@ -31,7 +31,7 @@ graph LR
 
 既定のウィンドウは、どちらのアプリも 1200 x 900。Analyze を押すと、入力欄の音源が待ち行列へ移り、1 行なら単体の解析、2 行以上なら比較になる。
 
-どちらのアプリにもある機能: 比較 (`MAX_TRACKS` 本まで。値は 6)、ローカルファイルの解析 (パスの入力、ファイルのダイアログ、ファイルのドロップ)、セッションの間だけ残る結果のキャッシュ (一時フォルダー)、結果の JSON と画像の保存、自動更新 ([auto-update.ja.md](auto-update.ja.md))、テーマと言語の保存。
+どちらのアプリにもある機能: 比較 (`MAX_TRACKS` 本まで。値は 6)、ローカルファイルの解析 (パスの入力、ファイルのダイアログ、ファイルのドロップ)、セッションの間だけ残る結果のキャッシュ (一時フォルダー)、結果の JSON と画像の保存、自動更新 ([auto-update.ja.md](auto-update.ja.md))、テーマと言語の保存、音源の名前を伏せるモード。
 
 ## GUI endpoints
 
@@ -79,6 +79,18 @@ graph LR
 - アクセントの色は、analyze-loudness が紫 (`#9C27B0`)、analyze-spectrum が青 (`#1565C0`)
 - アイコンは、`common/ui.js` の `_createIcon()` が作る SVG
 
+### Hidden titles
+
+ツールバーの目のボタンは、画面や画像をほかの人に見せるときのために、音源のタイトル・URL・ファイルのパスを伏せる。選択は、設定ファイルの `titles` に残す。
+
+- ボタンは `common/ui.js` の `_addTitlesToggle(onChange)` が作り、`<html>` の `data-titles` が今の状態 (`show` / `hide`) を示す。`onChange` が、待ち行列と結果を描き直す
+- 比較のトラックのタイトルと、待ち行列の行の音源は、「Track n」(`_hiddenTrackName()`) に替わる。単体の結果の見出しは、一般の見出しになる。保存する画像も、同じ名前で描く
+- 結果のデータは名前を持ったままなので、表示に戻すと名前も戻る。保存した JSON には、タイトルと音源が入る
+- 保存するファイルの名前は、タイトルの代わりに分析の日時 (`_hiddenFileName()`) になる
+- 進捗のイベントは、音源を `message` と分けて `name` で送る。ステータス行は `_setNamedStatus()` が書き、伏せている間は `common.css` が名前を消すので、分析の途中で切り替えてもすぐに効く
+- URL の入力欄は、利用者がそこをクリックするか入力するまで、文字を点で表示する。`_fillUrlInput()` は、利用者が打ったのではない音源を入力欄に入れて、もう一度伏せる (ページがその後でフォーカスを入力欄へ移すため)
+- エラーの行は、音源の名前を伏せない。利用者が直す相手が、その音源だからである
+
 ### Translation (English / Japanese)
 
 それぞれのアプリの `frontend/i18n.js` が、辞書を `window.analyzeI18n.install(DICT)` (`common/i18n.js`) に渡し、`window.i18n` (`t`・`tr`・`lang`・`setLang`・`onChange`・`applyStatic`) ができる。
@@ -93,6 +105,7 @@ graph LR
 <div class="toolbar"> <!-- </main> の後ろ。右上に固定 -->
   <button id="lang-toggle" class="lang-toggle"></button>
   <button id="theme-toggle" class="theme-toggle"></button>
+  <!-- タイトルのボタンは main.js が先頭に足す (_addTitlesToggle()) -->
   <!-- 設定のボタンは common/update.js が足す -->
 </div>
 ```
@@ -103,11 +116,11 @@ graph LR
 
 - 入力欄のボタン (`.input-bar button`): 高さ 44px 以上、padding 10px 24px
 - 比較バーと結果欄のボタン (`.compare-bar button`・`.save-btn`・`.copy-btn`): 高さ 36px 以上、padding 6px 20px
-- ツールバーのボタン (`.lang-toggle`・`.theme-toggle`): 高さ 44px 以上、角丸 22px
+- ツールバーのボタン (`.lang-toggle`・`.theme-toggle`・`.titles-toggle`): 高さ 44px 以上、角丸 22px
 - 無効のボタン: opacity 0.5、`cursor: not-allowed`
 - Cancel になっている間の Analyze のボタン (`.cancelling`): `--danger` / `--danger-fg`
 - フォーカスリング: `outline: 2px solid var(--focus-ring); outline-offset: 2px`
-- `h1` (それぞれの `style.css`): padding 0 120px、font-size 1.6rem (幅 480px 以下では 1.2rem)
+- `h1` (それぞれの `style.css`): padding 0 120px、font-size 1.6rem (幅 480px 以下では 1.2rem)。`h1` とツールバーが横に並ばない幅 (analyze-loudness は 1080px 以下、analyze-spectrum は 760px 以下) では、`h1` をツールバーの下に置く。この幅は、測った字体の中で一番広いもの (Verdana と Hiragino Sans: 1071px と 743px。macOS でのページのフォント: 951px と 692px) に合わせた
 - ページのフォント: `-apple-system, "Segoe UI", "Meiryo", system-ui, sans-serif`
 
 ## Build
@@ -207,7 +220,7 @@ graph LR
     src --> s_win["window.py<br>OS ごとのプロセスとウィンドウの設定: set_app_user_model_id() と<br>centered_window_position() (Windows)、run_atexit_on_app_quit() (macOS)"]
     src --> s_tmp["tempdirs.py<br>InstanceLock、sweep_orphan_tempdirs(): プログラムのどのインスタンスが動いているかと、<br>強制終了されたインスタンスが残した一時フォルダーの掃除"]
     src --> s_set["settings.py<br>SettingsStore、settings_dir(): OS ごとのユーザー設定ファイル (JSON)"]
-    src --> s_ui["ui_settings.py<br>UiSettings: テーマと言語の設定 (値の検証、ウィンドウの背景色、<br>ページへ渡すスクリプト)、show_window_color_until_paint()"]
+    src --> s_ui["ui_settings.py<br>UiSettings: テーマ・言語・タイトルの表示の設定 (値の検証、ウィンドウの背景色、<br>ページへ渡すスクリプト)、show_window_color_until_paint()"]
     src --> s_test["testing/<br>利用側が自分のリポジトリに対して走らせるテスト (利用側の conftest.py から configure() を呼ぶ)"]
     s_test --> s_test_init["__init__.py<br>configure()"]
     s_test --> s_test_rw["release_workflow.py<br>release.yaml と requirements/*.txt"]
@@ -217,10 +230,10 @@ graph LR
     src --> web["web/"]
     web --> w_init["__init__.py<br>WEB_DIR、COMMON_CSS、UPDATE_JS、SETTINGS_JS、I18N_JS、BOOT_JS、UI_JS"]
     web --> w_css["common.css<br>2 つの GUI が共有する CSS (共有の変数 + 共有の部品)"]
-    web --> w_set["settings.js<br>2 つの GUI が共有: 保存したテーマと言語の受け取りと保存 (window.analyzeSettings)"]
+    web --> w_set["settings.js<br>2 つの GUI が共有: 保存したテーマ・言語・タイトルの表示の受け取りと保存 (window.analyzeSettings)"]
     web --> w_i18n["i18n.js<br>2 つの GUI が共有: window.i18n を作る window.analyzeI18n.install(DICT)<br>(t / tr / lang / setLang / onChange / applyStatic)"]
     web --> w_boot["boot.js<br>2 つの GUI が共有: CSS が描く前に、テーマと言語を html 要素に付ける"]
-    web --> w_ui["ui.js<br>2 つの GUI が共有: canvas の文字のフォント、比較のトラック数の上限、アイコン、テーマのボタンの描画、<br>入力欄のボタンのアイコン、比較の待ち行列の行、結果のタイトルの行、ツールチップ、<br>ボタンの幅の確保、ドロップのオーバーレイの文字、ステータス欄のエラーの行"]
+    web --> w_ui["ui.js<br>2 つの GUI が共有: canvas の文字のフォント、比較のトラック数の上限、アイコン、テーマのボタンの描画、タイトルのボタン、<br>入力欄のボタンのアイコン、比較の待ち行列の行、結果のタイトルの行、ツールチップ、<br>ボタンの幅の確保、ドロップのオーバーレイの文字、ステータス欄のエラーの行"]
     web --> w_upd["update.js<br>2 つの GUI が共有: 設定のボタン、設定ダイアログ、更新の確認の流れ"]
     root --> inst["installer/"]
     inst --> inst_iss["auto_update.iss<br>Inno Setup の include (自動更新が起動したインストーラーの、待ちと再起動)"]
@@ -261,7 +274,7 @@ graph LR
 | `find_executable()` | platform | PATH の絶対パスのエントリーから見つけたプログラムの絶対パス (Windows: `name.exe`、ほか: 実行できる `name`)。無ければ `None` |
 | `SettingsStore` | settings | 1 つの JSON ファイルに置く設定の読み書き (壊れたファイルは、警告を出して既定値として読む。書き込みは、一時ファイルからファイルを置き換える) |
 | `settings_dir()` | settings | 製品ごとのユーザー設定のフォルダー (Windows: `%APPDATA%`、macOS: `~/Library/Application Support`、ほか: `$XDG_CONFIG_HOME` か `~/.config`) |
-| `UiSettings` | ui_settings | `SettingsStore` に置くテーマ (`theme`) と言語 (`lang`) の読み書き (`values()` / `update()`)、ウィンドウの背景色 (`background_color()`)、`/common/settings.js` の本文 (`script()`) |
+| `UiSettings` | ui_settings | `SettingsStore` に置くテーマ (`theme`)・言語 (`lang`)・タイトルの表示 (`titles`) の読み書き (`values()` / `update()`)、ウィンドウの背景色 (`background_color()`)、`/common/settings.js` の本文 (`script()`) |
 | `show_window_color_until_paint()` | ui_settings | macOS: ページが描かれるまで、pywebview のウィンドウの `background_color` を見せる (WKWebView の白い背景を外す) |
 | `is_dark_mode()` | theme | OS のダークモードの検出 (Win: レジストリ、macOS: defaults、Linux: gsettings/kreadconfig5) |
 | `ffmpeg_kwargs()` | ffmpeg | subprocess_kwargs() + LC_ALL=C (ffmpeg/ffprobe 用) |
@@ -279,7 +292,7 @@ graph LR
 | `hold_instance_mutex()` | update | Windows: インストーラーが待つ、名前付きの mutex を持つ |
 | `COMMON_CSS` | web | 2 つの GUI が `style.css` の前に読み込む、共有の CSS のパス |
 | `UPDATE_JS` | web | 2 つの GUI が `/common/update.js` として配信する、設定ダイアログと更新の確認の UI のパス |
-| `SETTINGS_JS` | web | テーマと言語を受け取って保存するスクリプトのパス。`UiSettings.script()` が、保存した値の後ろに付ける |
+| `SETTINGS_JS` | web | テーマ・言語・タイトルの表示を受け取って保存するスクリプトのパス。`UiSettings.script()` が、保存した値の後ろに付ける |
 | `I18N_JS` | web | 2 つの GUI が `/common/i18n.js` として配信し、自分の `i18n.js` (辞書) の前に読み込む、翻訳のスクリプトのパス |
 | `BOOT_JS` | web | 2 つの GUI が `/common/boot.js` として配信し、`<head>` で自分の `i18n.js` の後に読み込むスクリプトのパス: CSS が描く前に、テーマと言語を `<html>` に付ける |
 | `UI_JS` | web | 2 つの GUI が `/common/ui.js` として配信し、自分の `main.js` の前に読み込む、UI のヘルパーのパス |
@@ -356,7 +369,7 @@ subprocess は `LC_ALL=C` で走らせる。ロケールごとの翻訳 ("Dunkel
 
 ### Shared frontend scripts (web)
 
-利用側の `index.html` は、`<head>` で次の順に読み込む: `common/settings.js`、`common/i18n.js`、自分の `i18n.js` (`window.analyzeI18n.install(DICT)` を呼ぶ)、`common/boot.js`、その後に `common/common.css` を自分の `style.css` の前に。`<body>` の終わりでは、`common/ui.js` と `common/update.js` を自分の `main.js` の前に読み込む。`ui.js` は classic script で、その関数 (`_createIcon()`、`_applyThemeMode()`、`_applyButtonIcons()`、`_createTrackRow()`、`_replaceTrackRows()`、`_redrawKeepingFocus()`、`_afterResize()`、`_createTitleRow()`、`_addTip()`、`_reserveButtonWidth()`、`_classButtonWidth()`、`_renderError()` など) は、`main.js` が呼ぶグローバルである。`ui.js` は、`window.i18n` と、利用側の辞書の i18n のキー `theme.title.*`、`theme.aria_state.*`、`track.tag_*`、`track.move_up`、`track.move_down`、`track.remove`、`drop.overlay`、`err.prefix`、`btn.copy*` を読む。
+利用側の `index.html` は、`<head>` で次の順に読み込む: `common/settings.js`、`common/i18n.js`、自分の `i18n.js` (`window.analyzeI18n.install(DICT)` を呼ぶ)、`common/boot.js`、その後に `common/common.css` を自分の `style.css` の前に。`<body>` の終わりでは、`common/ui.js` と `common/update.js` を自分の `main.js` の前に読み込む。`ui.js` は classic script で、その関数 (`_createIcon()`、`_applyThemeMode()`、`_applyButtonIcons()`、`_addTitlesToggle()`、`_fillUrlInput()`、`_setNamedStatus()`、`_createTrackRow()`、`_replaceTrackRows()`、`_redrawKeepingFocus()`、`_afterResize()`、`_createTitleRow()`、`_addTip()`、`_reserveButtonWidth()`、`_classButtonWidth()`、`_renderError()` など) は、`main.js` が呼ぶグローバルである。`ui.js` は、`window.i18n` と、利用側の辞書の i18n のキー `theme.title.*`、`theme.aria_state.*`、`track.tag_*`、`track.move_up`、`track.move_down`、`track.remove`、`track.name`、`titles.title.*`、`titles.aria_state.*`、`drop.overlay`、`err.prefix`、`btn.copy*` を読む。
 
 `common.css` は、どのボタンと入力部品 (`button`、`input`、`select`、`textarea`) にも、エンジンの既定のコントロール用フォントの代わりに、`font-family: inherit` でページのフォントを与える。
 
@@ -366,7 +379,7 @@ canvas はページのフォントを引き継がないので、`ui.js` が `CHA
 
 - `common.css` は、入力欄と比較バーのどのボタンにも、形と、役割ごとの面の色を与える: Browse と Clear All は中立 (`--neutral-*`)、Add Track は緑 (`--add-*`)。この 2 つはここで定義する。Analyze と Load JSON は、利用側の `style.css` から取る (`--primary-bg` / `--primary-bg-hover` / `--primary-fg`、`--load-bg` / `--load-bg-hover` / `--load-fg`)。そのため、それぞれのアプリは自分のアクセントの色を保つ。ダークテーマでは、hover で面が明るくなる。幅 900 CSS px 以下では、入力欄が折り返す: 入力欄が 1 行を占め、ボタンはその下の行に並ぶ。待ち行列の行は、`style.css` の `--track-bg`、`--track-tag-bg`、`--track-tag-fg`、`--track-remove` を読む
 - `_applyButtonIcons()` は、Browse にフォルダーのアイコン、Load JSON に文書のアイコンを付ける。ラベルはボタンの中の `<span data-i18n>` なので、翻訳の処理はアイコンを残す。`main.js` は、ボタンの幅を確保する前にこれを呼ぶ。アイコンは、`main.js` が走ったときに、テーマのボタンのアイコンと一緒に現れる。Chromium (WebView2) はその前にページを描くことがあるので、Windows では、最初のフレームでこれらのボタンにアイコンが無いことがある
-- `_createTrackRow(track, on)` は、待ち行列の 1 行を作る: トラックの色、番号、種類のタグ (URL / FILE / JSON)、音源、上へ / 下へ / 削除のボタン (`.track-btn`。`data-action` は up / down / remove。その行ができない移動の場所は、隠したプレースホルダーになる)。利用側は、それぞれの音源の種類を決め、行を `_replaceTrackRows(list, rows, move)` で入れ (`move` は、それらの行のトラックを入れ替えた後の `{from, to}`)、テーマや言語が変わったときに描き直す。`_replaceTrackRows()` は、フォーカスのあった行のボタンのフォーカスを、同じ位置の行 (待ち行列が短くなったときは最後の行) の、同じアクションのボタンに渡す。そのアクションのボタンが今そこに無いときは、その行の削除のボタンに渡す。移動の後は、フォーカスがそのトラックについてもう一方の行へ行く。そこに同じアクションのボタンが無いとき (先頭か末尾への移動) は、行そのものがフォーカスを受け取るので、もう一度キーを押しても何も起きない
+- `_createTrackRow(track, on)` は、待ち行列の 1 行を作る: トラックの色、番号、種類のタグ (URL / FILE / JSON)、音源 (タイトルを伏せている間は「Track n」)、上へ / 下へ / 削除のボタン (`.track-btn`。`data-action` は up / down / remove。その行ができない移動の場所は、隠したプレースホルダーになる)。利用側は、それぞれの音源の種類を決め、行を `_replaceTrackRows(list, rows, move)` で入れ (`move` は、それらの行のトラックを入れ替えた後の `{from, to}`)、テーマ・言語・タイトルの表示が変わったときに描き直す。`_replaceTrackRows()` は、フォーカスのあった行のボタンのフォーカスを、同じ位置の行 (待ち行列が短くなったときは最後の行) の、同じアクションのボタンに渡す。そのアクションのボタンが今そこに無いときは、その行の削除のボタンに渡す。移動の後は、フォーカスがそのトラックについてもう一方の行へ行く。そこに同じアクションのボタンが無いとき (先頭か末尾への移動) は、行そのものがフォーカスを受け取るので、もう一度キーを押しても何も起きない
 
 ステータス欄 (`#status`) には、2 つの GUI で同じ決まりがある: 1 行分の高さを確保するので、結果は同じ位置から始まる。
 

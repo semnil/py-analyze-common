@@ -52,7 +52,7 @@ The entry points analyze-loudness and analyze-spectrum share, the measures both 
 
 ## Data and network
 
-- The theme, the language and "Check at launch" are kept in the user's settings file (`settings.json`). The result JSON and the images a user saves stay where they were saved (CM-08). When temp files go away is in CM-10 and CM-11
+- The theme, the language, the titles mode and "Check at launch" are kept in the user's settings file (`settings.json`). The result JSON and the images a user saves stay where they were saved (CM-08). When temp files go away is in CM-10 and CM-11
 - There are no authentication tokens and no cookies: the local endpoints have no authentication, only the Host and Content-Type checks
 - Nothing listens on an external network interface
 - The only outbound connection the app makes by itself is the update check at launch (`latest.json` on github.com), which the setting turns off

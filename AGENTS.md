@@ -44,7 +44,7 @@ How the modules below work is in `docs/architecture.md`, under "How the modules 
 - `is_dark_mode()` on Linux: "Dark mode detection priority (Linux)"
 - `sanitize_filename()`: "sanitize_filename() replaces control characters"
 - `compute_middle()`: "compute_middle()"
-- `server.py` (`GuiHandler`) and `window.py`: "GUI server (server)"
+- `server.py` (`GuiHandler`) and `window.py`: "GUI server (server)". Descriptions in pywebview's `file_types` use only letters, digits, underscores and spaces: `parse_file_type()` raises `ValueError` on anything else
 - `web/` (the order a page loads the shared scripts in, what each function of `ui.js` does, what `common.css` styles): "Shared frontend scripts (web)"
 - `network.py`: "Fetching over HTTPS (network)". Every HTTPS connection of the package goes through `network`; `tests/test_network.py` fails on a direct call of urllib or `http.client`
 - `testing/`: "Tests the consumers share (testing)"
@@ -91,6 +91,10 @@ The UI of both GUIs meets all of the following, in what is added later as well:
 - An accent button whose white label on a mid-tone face falls below 4.5:1 gets a light face with a dark label instead. In the dark theme hover makes a face lighter, not darker: darker lowers the dark label's contrast, or sinks the face into the background
 - Disabled buttons are outside WCAG's scope. Icon glyphs such as the remove mark are non-text content, 3:1
 - Pass or fail is decided by the computed WCAG ratio and the APCA value (0.0.98G), not by eye
+
+Before a change made for accessibility reasons is proposed or made, measure whether it changes the appearance or an output file (a saved PNG and the like), and give the result with the proposal.
+
+The behavior of an engine is measured in that engine before it is written down, never inferred from a specification such as ARIA. What cannot be measured is written as not measured, with what would settle it.
 
 Before making the before and after images of a pull request that changes the look, read `docs/development.md`, section "Before and after images of a visual change".
 

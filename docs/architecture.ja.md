@@ -361,7 +361,7 @@ subprocess は `LC_ALL=C` で走らせる。ロケールごとの翻訳 ("Dunkel
 
 ### GUI server (server)
 
-利用側の `AnalyzeHandler` は `GuiHandler` を継承する: `frontend_dir`、`save_image_name`、`_AUDIO_TYPES` を設定し、10 MB / 50 MB と違うときは `_MAX_BODY` / `_MAX_IMAGE_BODY` も設定する。自分の状態を `updater()`、`ui_settings()`、`window()`、`dialog_lock()`、`exit_for_update(exit_mode)` から返す。その `do_POST` は、`_shared_handlers()` (`/save-image`、`/browse`、`/settings`、`/update/*`) を、自分のエンドポイントと一緒に振り分ける。状態は、リクエストのたびにこれらのメソッドを通して読むので、状態をモジュールのグローバルに置く利用側 (と、それを差し替えるテスト) は、ほかに何もしなくてよい。
+利用側の `AnalyzeHandler` は `GuiHandler` を継承する: `frontend_dir`、`save_image_name`、`_AUDIO_TYPES` を設定し、10 MB / 50 MB と違うときは `_MAX_BODY` / `_MAX_IMAGE_BODY` も設定する。自分の状態を `updater()`、`ui_settings()`、`window()`、`dialog_lock()`、`exit_for_update(exit_mode)` から返す。その `do_POST` は、`_shared_handlers()` (`/save-image`、`/browse`、`/settings`、`/update/*`) を、自分のエンドポイントと一緒に振り分ける。状態は、リクエストのたびにこれらのメソッドを通して読むので、状態をモジュールのグローバルに置く利用側 (と、それを差し替えるテスト) は、ほかに何もしなくてよい。`_AUDIO_TYPES` の各項目の、かっこの前の説明に使うのは、文字、数字、アンダースコア、空白だけにする。pywebview (6.2.1) が `parse_file_type()` で説明を `[\w ]+` と照らし、それ以外 (スラッシュやハイフンなど) があると `ValueError` を上げ、`/browse` は 500 で答えるため。
 
 - `do_GET` は、`/common/settings.js` (`UiSettings.script()`、`Cache-Control: no-store`)、`/common/*` での `web/` のファイル、`frontend_dir` を配信する。どのリクエストも、Host が `127.0.0.1` か `localhost` でなければ 403 で断る。`_check_content_type()` は、POST が `application/json` (`/upload` は `application/octet-stream`) でなければ 415 で答える
 - `_read_json_body()` は、JSON でない本文と、上限より大きい本文には `None` を返し、空の本文には `{}` を返す

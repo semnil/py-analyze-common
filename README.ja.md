@@ -89,7 +89,9 @@ uPlot は `build_assets/checksums.json` の SHA256 と照合し (`python build.p
   3. KDE: `kreadconfig5 --group General --key ColorScheme` (値に "dark" を含めば True)
 - 上記いずれも利用できない環境 (XFCE / Cinnamon 等で kreadconfig5 未インストール) では `False` フォールバック。
 - `subprocess_kwargs()` の戻り値は呼び出しごとに新規 `dict` を生成する。呼び出し側でキャッシュ・再利用しないこと (frozen ビルドの DYLD_* 復元は環境変数の現時点スナップショットに依存する)。
-- `probe_info()` は ffprobe を、`download_audio()` は yt-dlp に渡す ffmpeg (と同じフォルダーの ffprobe) と deno を、`find_executable()` が返す絶対パスで起動する。`find_executable()` は `PATH` のうち絶対パスの項目だけを探すので、現在のフォルダーを探すのは `PATH` がそのフォルダーを絶対パスで挙げているときだけになる。Windows ではパスを付けないプログラム名が `PATH` より先に現在のフォルダーから探される ([CreateProcessW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw))。`PATH` に ffprobe が無いと `probe_info()` が、ffmpeg が無いと `download_audio()` が `FileNotFoundError` を送出する。deno が無いときは yt-dlp を JavaScript の実行環境なしで動かす。
+- `probe_info()` は ffprobe を、`download_audio()` は yt-dlp に渡す ffmpeg (`ffmpeg_location`。yt-dlp は同じフォルダーの ffprobe を使う) と deno (`js_runtimes={"deno": {"path": ...}}`) を、`find_executable()` が返す絶対パスで起動する。`find_executable()` は `PATH` のうち絶対パスの項目だけを順に探すので、現在のフォルダーを探すのは `PATH` がそのフォルダーを絶対パスで挙げているときだけになる。Windows では、パスを付けないプログラム名は、実行中の EXE のフォルダー、現在のフォルダー、システムのフォルダーの順に探され、`PATH` は最後になる ([CreateProcessW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw))。Windows では、yt-dlp 自身が deno を探すときも、`PATH` より先に現在のフォルダーを見る (`yt_dlp/utils/_jsruntime.py` の `_find_exe()`)。
+- Windows の `find_executable(name)` が探すのは `name + ".exe"` だけ。`CreateProcess` がパスを付けない名前に足す拡張子で、`.bat` や `.cmd` だと `cmd.exe` を通して動く。ほかの OS では、実行できるファイルでなければならない。
+- `PATH` に ffprobe が無いと、`probe_info()` はプロセスを起動せずに `FileNotFoundError` を送出する。ffmpeg が無いと、`download_audio()` は yt-dlp を呼ばずに `FileNotFoundError` を送出する。deno が無いときは yt-dlp を JavaScript の実行環境なしで動かす (`js_runtimes={}`)。
 
 ## Compatibility policy
 

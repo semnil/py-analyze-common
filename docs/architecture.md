@@ -6,7 +6,7 @@ analyze-loudness and analyze-spectrum use this library to build their desktop ap
 
 - [Project structure](#project-structure) lists the files in this library.
 - [Public API](#public-api) lists the names applications can import.
-- [How the modules work](#how-the-modules-work) and “Design decisions” in `AGENTS.md` explain the modules.
+- [How the modules work](#how-the-modules-work) explains the modules. The rules to follow when changing them are in `AGENTS.md` (“Design decisions”).
 - [Security model](security-model.md) describes the safeguards.
 
 ## Overall structure
@@ -60,7 +60,7 @@ A streamed response is one JSON object per line, each with a `type` (`GuiHandler
 
 ## Frontend
 
-The shared scripts and style sheet, the order a page loads them in and what each function does are in [Shared frontend scripts (web)](#shared-frontend-scripts-web) and in `AGENTS.md` ("Theme and language settings").
+The shared scripts and style sheet, the order a page loads them in and what each function does are in [Shared frontend scripts (web)](#shared-frontend-scripts-web) and in [Theme and language settings (ui_settings)](#theme-and-language-settings-ui_settings).
 
 ### Charts
 
@@ -133,7 +133,11 @@ graph LR
     D --> E["Inno Setup (Windows)<br>/ DMG (macOS)"]
 ```
 
-- Each app's `build.py` passes its names to this library's `analyze_common.build` (`AGENTS.md`, "Building a consumer (build)")
+- Each app's `build.py` puts `vendor/py-analyze-common/src` on `sys.path`, makes `App(root, package, display_name, uplot_version)` and passes it to `main()` of this library's `analyze_common.build`. The command line is the same for both apps ([Building a consumer](../README.md#building-a-consumer) lists the flags and says which downloads are checked against a SHA256), and their workflows call `python build.py`
+- `App` derives every per-app name from the package and the display name: the spec and the PyInstaller COLLECT directory (`analyze-loudness`), the `.app` and the DMG volume (`Loudness Analyzer`), the DMG file (`Loudness-Analyzer.dmg`)
+- `_read_version()` / `_read_mutex_name()` read `__version__` and `UPDATE_CONFIG`'s `mutex_name` from `src/<package>/`; `_build_inno()` passes them to Inno Setup as `/DMyAppVersion=` / `/DMyAppMutex=`
+- `check_prerequisites()` stops the build without PyInstaller, without certifi (PyInstaller only warns when it is missing) or without the binaries in `build_assets/bin`
+- The bundled ffmpeg / ffprobe are in [Bundled ffmpeg pin](#bundled-ffmpeg-pin-ffmpeg_release). The macOS ones are the arm64 native builds of the releases of semnil/ffmpeg-macos-build, which builds them from source. To check that a built bundle holds no Intel (x86_64) binary (the rule is in `AGENTS.md`, "Building a consumer (build)"), ``find <app> -type f | while read f; do file "$f" | grep x86_64; done`` prints nothing
 - yt-dlp is a Python dependency, which PyInstaller bundles
 - The spec file takes the project root from the current directory, so the build runs from the app's root
 - macOS: `_build_icns_macos()` makes `icon.icns` from `icon.iconset` for the `.app` bundle
@@ -195,7 +199,7 @@ graph LR
     root --> docs["docs/"]
     docs --> d_up["auto-update.md<br>English: how an update runs, what is verified, the signing key"]
     docs --> d_up_ja["auto-update.ja.md<br>Japanese"]
-    docs --> d_dev["development.md<br>English: testing a consumer from a worktree, per-commit test runs, probing the real app on macOS,<br>this library's CI, the automatic patch release"]
+    docs --> d_dev["development.md<br>English: testing a consumer from a worktree, per-commit test runs, probing the real app on macOS,<br>before and after images of a visual change, a failed yt-dlp download, this library's CI,<br>releasing a consumer, its pinned release dependencies, the automatic patch release"]
     docs --> d_dev_ja["development.ja.md<br>Japanese"]
     docs --> d_arch["architecture.md<br>English: what the two apps have in common (structure, GUI endpoints, NDJSON, frontend, build, accessibility),<br>and this library's file map, public API and how its modules work"]
     docs --> d_arch_ja["architecture.ja.md<br>Japanese"]
@@ -310,7 +314,7 @@ graph LR
 
 ## How the modules work
 
-How the modules of this library work today. The sections that the consumers' instructions point at by name, and the rules to follow when changing the library, are in `AGENTS.md` ("Design decisions").
+How the modules of this library work today. The rules to follow when changing the library or a consumer are in `AGENTS.md` ("Design decisions").
 
 ### subprocess_kwargs() returns a new dict every time
 
@@ -364,8 +368,26 @@ The consumer's `AnalyzeHandler` extends `GuiHandler`: it sets `frontend_dir`, `s
 - `_send_event()` writes one NDJSON line with NaN / Infinity as `null`; when the client has gone, it prints the traceback and raises `ClientDisconnected`
 - `finish()` ends the response, then reads what the client still sends until it closes or `_LINGER_SEC` passes. A handler can answer before the request body it does not read has arrived (`/browse`, `/update/status`, `/update/check`, the consumers' `/load`, and any refused request). A body that reaches a closed socket resets the connection, which can take the response from a client that has not read it yet
 - `window.py`: `run_atexit_on_app_quit()` does nothing outside macOS; the consumer calls it from `main()`. pywebview's Quit menu item has the action `terminate:`, and AppKit ends the process with C's `exit()`, so the interpreter does not finish and neither the atexit functions nor the finalizers of a `TemporaryDirectory` run; closing the last window returns from `webview.start()` and they do run. The function observes `NSApplicationWillTerminateNotification` and calls `atexit._run_exitfuncs()`, which runs each function once. Before that it arms `faulthandler.dump_traceback_later(_QUIT_LIMIT_SEC, file=2, exit=True)`, whose thread needs no GIL: a process still running at the limit, in an atexit function or in C's `exit()`, writes every thread's stack to file descriptor 2 and ends with exit code 1. `tests/test_window.py` runs a real `terminate:` on macOS, with and without it, and stalled in each of those places
-- `window.py`: `set_app_user_model_id()` does nothing outside Windows; the consumer calls it from `main()`. WebView2's `AllowExternalDrop` (whether files can be dropped into it) is left at its default, true, so the page's drop handler receives dropped files; pywebview (6.2.1) itself turns off WebView2's swipe navigation
+- `window.py`: `set_app_user_model_id()` does nothing outside Windows; the consumer calls it from `main()` ([Window icon](#window-icon)). WebView2's `AllowExternalDrop` (whether files can be dropped into it) is left at its default, true, so the page's drop handler receives dropped files; pywebview (6.2.1) itself turns off WebView2's swipe navigation
 - `window.py`: `centered_window_position(width, height)` returns `(None, None)` outside Windows, so a consumer passes the result as `x` and `y` of `webview.create_window()` on every OS. Without `x` and `y`, pywebview (6.2.1) on Windows sets `StartPosition = CenterScreen` after it has read the window's handle, and the window opens at a position that changes from launch to launch, where its lower edge can be below the work area (the display without the taskbar). `create_window()` takes `x` and `y` in pixels at a scale of 100% and multiplies them by the window's scale. The function reads the work area with `SystemParametersInfoW(SPI_GETWORKAREA)` and divides it by `GetDpiForSystem() / 96`: a process that is not DPI aware sees the work area already divided and a DPI of 96, a system DPI aware one sees both in physical pixels, and both get the same result. `tests/test_window.py` gives the function the work area and the DPI that each kind of process sees at 100% and at 150%; on a real display it is checked at 100% only. A window larger than the work area starts at the work area's left or top edge. The work area is the primary display's; a second display and scales other than 100% and 150% are not checked
+
+### Window icon
+
+PyInstaller's `EXE(icon=...)` is only the icon of the EXE file itself (shown in Explorer). The icon of the pywebview window (title bar and taskbar) needs an explicit `webview.start(icon=...)` (`create_window()` has no icon argument).
+
+On macOS the Dock/app icon comes from the `.app` bundle (`CFBundleIconFile` = `icon.icns`). Passing `icon=` there makes pywebview's Cocoa backend call `NSApplication.setApplicationIconImage_`, which overrides the bundle icon with the raw `icon.ico` bitmap. That bitmap carries no icon-grid inset, so on macOS 26 the Dock renders it edge-to-edge (oversized) instead of at the system-masked size the bundle icon gets.
+
+The Windows taskbar groups processes by AppUserModelID. When it is not set, the Python runtime's default ID is used and the icon embedded in the EXE does not show on the taskbar.
+
+### Theme and language settings (ui_settings)
+
+`UiSettings` reads and writes the theme, the language and the titles mode in the `SettingsStore` the consumer also passes to `Updater`. What the consumer does with it and with the page is in `AGENTS.md` ("Theme and language settings"), and the order the page loads the scripts in is in [Shared frontend scripts (web)](#shared-frontend-scripts-web).
+
+- Keys: `theme` (`light` / `dark` / `auto`; `auto` when missing or for any other value), `lang` (`en` / `ja`; `null` when missing or for any other value, and the page follows the OS language) and `titles` (`show` / `hide`; `show` when missing or for any other value). `update()` accepts only one at a time
+- The GUI server returns `script()` for GET `/common/settings.js` with `Cache-Control: no-store`, and calls `update()` for POST `/settings` (`ValueError` is 400, `OSError` is 500)
+- `script()` prepends `window.analyzeSettingsStored = {...};` to `web/settings.js`. Only values that passed the read validation are included, so rewriting the settings file does not deliver arbitrary strings to the page. `titles` is included only while it is `hide`: the consumers' tests compare the whole line with `theme` and `lang` in it, and they run with this library before the consumer's own change arrives
+- `window.analyzeSettings.save()` waits for the previous save's response before sending the next one. The GUI server (`ThreadingHTTPServer`) handles requests concurrently, so when they are sent back to back, a value chosen later can be written first and then be overwritten by the earlier value
+- `show_window_color_until_paint()`: pywebview (6.2.1) on macOS attaches WKWebView to the window when the first load finishes, and WKWebView draws a white background until its first paint. `background_color` applies only to the window, so `drawsBackground` of WKWebView is turned off in `events.before_show`, and the window's color shows until the page paints. Windows' WebView2 uses `background_color` as its own background (`DefaultBackgroundColor`), so nothing is done there. WKWebView is touched only on pywebview whose `before_show` runs on the main thread (5.4 and later; `Event(self, True)`). On pywebview without `before_show` (before 5.3) it returns without registering, and on pywebview whose handler runs on another thread (5.3) it changes nothing. In both cases, and when it cannot turn the background off, it writes to stderr and the window opens as is (the consumers' `pyproject.toml` also allow pywebview before 5.3)
 
 ### Shared frontend scripts (web)
 
@@ -409,7 +431,23 @@ The result title row, the save buttons and the Copy button of an error line also
 
 ### Bundled ffmpeg pin (ffmpeg_release)
 
-The pin file, how each OS bundles ffmpeg, how the pin is updated and how a release build verifies it are in `AGENTS.md`, under the same heading. The parts of `ffmpeg_release.py`:
+The pin is the consumer's `build_assets/ffmpeg.json`: the series of ffmpeg / ffprobe each OS bundles, and the URL and SHA256 of the macOS builds and of their notices. Its form, and the earlier form that is still read, are in the docstring of `src/analyze_common/ffmpeg_release.py`. `analyze_common.build`, which the consumer's `build.py` runs, calls `load_pin()` / `btbn_asset()` / `fetch_macos_binary()`.
+
+- macOS: `build.py` fetches the zips of the semnil/ffmpeg-macos-build release the pin names and checks the binary in each against the pinned SHA256 (a mismatch stops the build)
+- The notices: `macos_arm64.notices` is the release's `NOTICES.txt`, the copyright notices and licences of the libopus and dav1d code in the macOS binaries. It is optional: the releases before `NOTICES.txt` have none. When the pin names it, `build.py` also fetches it, checked against its pinned SHA256, as `build_assets/bin/ffmpeg-NOTICES.txt`, and a macOS build stops without it (`check_prerequisites()`). When the pin has no `notices`, the build removes a copy an earlier build left. The consumer's spec bundles the file on macOS next to `THIRD_PARTY_LICENSES.txt` only when it exists, and the libopus and dav1d entries of `THIRD_PARTY_LICENSES.txt` point at `ffmpeg-NOTICES.txt next to this file` in words that hold with and without it. `analyze_common.testing.third_party_licenses` checks the pointer and the spec when the pin names `notices`
+- Windows: `build.py` fetches the win64 gpl build of the pin's Windows series from `latest` of BtbN/FFmpeg-Builds. Its contents change daily, so the SHA256 is not pinned. When the series disappears from `latest`, the build stops
+- The two series can differ: macOS takes the builds of a new semnil/ffmpeg-macos-build release at once, and Windows takes that release's series only when BtbN has its win64 gpl build (`windows_series()` below says which series it takes until then). A release made before that bundles a different series on each OS, and Windows catching up is a pin update, and a patch release, of its own
+- Updates: the consumer's `.github/workflows/ffmpeg-watch.yml` runs `detect` daily and carries a new pin through to a patch release ([Automatic patch release](development.md#automatic-patch-release)). The release's URL holds its tag, which has a build number besides the version (`/releases/download/v9.1-1/ffmpeg.zip`), so the pin is taken from the assets of the latest release, read through the GitHub API
+- To update the pin by hand, run the following command in the consumer. When the latest release or BtbN's `latest` gives a different pin, it writes the new one to the `--candidate` file and prints `pin_update=true`; copy that file to `build_assets/ffmpeg.json` then. The command sends `GITHUB_TOKEN` (or `GH_TOKEN`) to the GitHub API when it is set, and reads the API without a token otherwise. It needs the consumer's dependencies (`pip install -e .`), because importing `analyze_common` makes `__init__.py` load yt-dlp
+
+  ```bash
+  PYTHONPATH=vendor/py-analyze-common/src .venv/bin/python -m analyze_common.ffmpeg_release detect \
+    --pin build_assets/ffmpeg.json --version-file src/<package>/__init__.py --candidate <tmpdir>/ffmpeg.json
+  ```
+
+- Verification: the consumer's `tests/test_ffmpeg_binary.py` runs the ffmpeg / ffprobe on PATH through the app's own code; what it compares is in the consumer's own documents. Given the directory of the bundled binaries in `EXPECT_FFMPEG_DIR`, it confirms the ffmpeg / ffprobe there are found first, with `find_executable()`, and fails instead of skipping when they are not. The release build (`.github/workflows/release.yaml`) runs this test on the copies inside the distributables (on Windows `dist/<app>/_internal/bin` collected by PyInstaller, on macOS `Contents/Frameworks/bin` of the `.app` after signing), and on failure it does not proceed to uploading the artifacts and creating the Draft Release. `analyze_common.testing.release_workflow` checks the position of that step and the directory it passes against the spec and `installer.iss`
+
+The parts of `ffmpeg_release.py`:
 
 - The release (`parse_macos_release()`): the release object of semnil/ffmpeg-macos-build that `releases/latest` of the GitHub API returns (`fetch_macos_release()`, with the token `detect` has, when it has one). Its tag is `v<version>-<n>`, where `<version>` is `MAJOR.MINOR` or `MAJOR.MINOR.PATCH` and `<n>` is a build number of digits (what the release workflow of semnil/ffmpeg-macos-build accepts), and it is neither a draft nor a prerelease (`releases/latest` returns neither). It takes the assets `ffmpeg.zip` and `ffprobe.zip`, and fails unless each of them is exactly one asset whose `browser_download_url` is `https://github.com/semnil/ffmpeg-macos-build/releases/download/<tag>/<tool>.zip`. When the release has `NOTICES.txt`, it takes it too, and fails unless it is one asset at `.../<tag>/NOTICES.txt`. The pin's `macos_arm64.series` is the `MAJOR.MINOR` part of the tag, and Windows takes that series when BtbN has it
 - The SHA256 (`fetch_macos_build()`): the release publishes the digest of each zip in `<zip URL>.sha256`, one `sha256sum` line naming the zip. It reads that line, downloads the zip, fails when the zip's SHA256 differs, and returns the URL with the SHA256 of the binary inside, which is what the pin holds and what `fetch_macos_binary()` checks in `build.py`. The builds are not reproducible (each build gives the binary another SHA256), so the pin holds the digest of the binary the release published. The downloads send no token: GitHub redirects them to another host. `NOTICES.txt` is checked the same way against `NOTICES.txt.sha256` (`fetch_macos_notices()`), and the pin holds that file's own digest, which `fetch_macos_notices_text()` checks in `build.py`
@@ -419,6 +457,6 @@ The pin file, how each OS bundles ffmpeg, how the pin is updated and how a relea
 - `detect` (CLI): reads the latest release and BtbN's `latest` on every run. When the release's series, either URL or the URL of its `NOTICES.txt` differs from the pin (a pin without `notices` differs from a release with one), it fetches both macOS builds with `fetch_macos_build()`, and the release's `NOTICES.txt` with `fetch_macos_notices()`; it does not download them otherwise. When the macOS builds or the Windows series differ from the pin, it writes the new pin to `--candidate`. While the Windows series stays behind the release's, it prints `BtbN/FFmpeg-Builds latest has no win64 gpl build of the <series> series; Windows bundles <series>` to stderr. Its output `series` is the macOS series and `windows_series` the Windows one. Whether a patch release is needed (`bump`) is `true` when `__version__` equals the latest `vX.Y.Z` tag and either the pin changes this time or the current pin differs from the pin that tag released. The pin a tag released (`released_pin()`) is the pin in the pin file at the tag, or, when the tag has none, the pin of the first commit after the tag that added the file. When neither exists, the latter comparison is not made
 - `--pyproject` of `detect`, the consumer's `pyproject.toml`: `bump` is also `true` when `__version__` equals the latest `vX.Y.Z` tag and the version of the `yt-dlp==<version>` dependency differs between the file and that tag's copy of it (an older version counts too). `yt_dlp_version` is the file's version and `released_yt_dlp_version` the tag's. It fails when either has no single `yt-dlp==<version>` in `project.dependencies` (`yt_dlp_pin()`). Without the option both outputs are empty and the pins are not compared. It asks no server for newer yt-dlp versions
 - `release_sha` of `detect`: when `__version__` is `MAJOR.MINOR.PATCH` and there is no `v{version}` tag, the commit in HEAD's first-parent history that introduced that version (`pending_release()`). The consumer's `ffmpeg-watch.yml` uses it to resume from the state where the version bump was merged but no tag was created, by passing that commit to `tag-release.yml`. Empty otherwise
-- Exit status of `detect`: 3 when no address of a host it fetches from accepted the connection (`network.ConnectError`, on its own or as the `reason` of a `URLError`), 1 on any other failure (a timeout or an error after the connection included), 0 otherwise. The consumer's `ffmpeg-watch.yml` runs detect again on another runner on 3 ([Automatic patch release](../AGENTS.md#automatic-patch-release))
+- Exit status of `detect`: 3 when no address of a host it fetches from accepted the connection (`network.ConnectError`, on its own or as the `reason` of a `URLError`), 1 on any other failure (a timeout or an error after the connection included), 0 otherwise. The consumer's `ffmpeg-watch.yml` runs detect again on another runner on 3 ([Automatic patch release](development.md#automatic-patch-release))
 - Fetching (`_read()`: the release, the BtbN listing, the zips' digests and the downloads) goes through `network.urlopen()` ([Fetching over HTTPS](#fetching-over-https-network)). The token goes only with the two GitHub API requests, and not to the address a response redirects to (`add_unredirected_header()`; urllib copies a header added with `add_header()` to the redirected request, whatever its host)
 - On HTTP 429, `_read()` retries the same request once after the server's `Retry-After` delay (seconds or an HTTP date, as defined in [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3)), only when the delay is valid and no longer than the fetch timeout. Leading and trailing spaces or tabs are ignored; HTTP dates accept all three HTTP formats, with obsolete two-digit years interpreted relative to the current time. Duplicate Retry-After fields and trailing data are rejected. It closes the error response before waiting and reports the URL, HTTP status and delay. A second 429, any other HTTP error, or an absent, invalid or longer delay fails with the URL, status and `Retry-After`; no runner retry is requested.

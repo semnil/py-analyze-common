@@ -6,7 +6,7 @@ analyze-loudness と analyze-spectrum は、このライブラリーを使って
 
 - [Project structure](#project-structure) に、このライブラリーのファイルを一覧で示す。
 - [Public API](#public-api) に、アプリがインポートできる名前を示す。
-- [How the modules work](#how-the-modules-work) と `AGENTS.md` の「Design decisions」で、各モジュールの動きを説明する。
+- [How the modules work](#how-the-modules-work) で、各モジュールの動きを説明する。モジュールを変えるときに従う規則は、`AGENTS.md` の「Design decisions」にある。
 - [セキュリティー対策](security-model.ja.md) に、アプリを保護する仕組みをまとめる。
 
 ## Overall structure
@@ -60,7 +60,7 @@ graph LR
 
 ## Frontend
 
-共有のスクリプトとスタイルシート、ページがそれらを読み込む順、それぞれの関数の動きは、[Shared frontend scripts (web)](#shared-frontend-scripts-web) と `AGENTS.md` (「Theme and language settings」) にある。
+共有のスクリプトとスタイルシート、ページがそれらを読み込む順、それぞれの関数の動きは、[Shared frontend scripts (web)](#shared-frontend-scripts-web) と [Theme and language settings (ui_settings)](#theme-and-language-settings-ui_settings) にある。
 
 ### Charts
 
@@ -133,7 +133,11 @@ graph LR
     D --> E["Inno Setup (Windows)<br>/ DMG (macOS)"]
 ```
 
-- それぞれのアプリの `build.py` は、自分の名前をこのライブラリーの `analyze_common.build` に渡す (`AGENTS.md`「Building a consumer (build)」)
+- それぞれのアプリの `build.py` は、`vendor/py-analyze-common/src` を `sys.path` に入れ、`App(root, package, display_name, uplot_version)` を作って、このライブラリーの `analyze_common.build` の `main()` に渡す。コマンドラインは 2 つのアプリで同じ (フラグの一覧と、どのダウンロードを SHA256 と照らすかは [Building a consumer](../README.ja.md#building-a-consumer) にある)。それぞれのワークフローは `python build.py` を呼ぶ
+- `App` は、アプリごとの名前の全部を、パッケージの名前と表示名から導く: spec と PyInstaller の COLLECT のディレクトリ (`analyze-loudness`)、`.app` と DMG のボリューム (`Loudness Analyzer`)、DMG のファイル (`Loudness-Analyzer.dmg`)
+- `_read_version()` / `_read_mutex_name()` は、`src/<package>/` から `__version__` と `UPDATE_CONFIG` の `mutex_name` を読む。`_build_inno()` は、それらを `/DMyAppVersion=` / `/DMyAppMutex=` として Inno Setup に渡す
+- `check_prerequisites()` は、PyInstaller が無いとき、certifi が無いとき (PyInstaller は、無くても警告するだけ)、`build_assets/bin` にバイナリーが無いときに、ビルドを止める
+- 同梱する ffmpeg / ffprobe については、[Bundled ffmpeg pin](#bundled-ffmpeg-pin-ffmpeg_release) にある。macOS のものは、ソースからビルドする semnil/ffmpeg-macos-build のリリースの、arm64 のネイティブのビルド。ビルドした bundle に Intel (x86_64) のバイナリーが無いこと (規則は `AGENTS.md`「Building a consumer (build)」にある) は、``find <app> -type f | while read f; do file "$f" | grep x86_64; done`` が何も出さないことで確かめる
 - yt-dlp は Python の依存で、PyInstaller が同梱する
 - spec ファイルは、プロジェクトのルートをカレントディレクトリから取る。ビルドは、アプリのルートで走らせる
 - macOS: `_build_icns_macos()` が、`.app` の bundle に入れる `icon.icns` を `icon.iconset` から作る
@@ -195,7 +199,7 @@ graph LR
     root --> docs["docs/"]
     docs --> d_up["auto-update.md<br>英語: 更新の流れ、検証するもの、署名の鍵"]
     docs --> d_up_ja["auto-update.ja.md<br>日本語"]
-    docs --> d_dev["development.md<br>英語: 利用側を worktree からテストする、コミットごとのテストの走行、macOS で実アプリを probe する、<br>このライブラリーの CI、自動のパッチリリース"]
+    docs --> d_dev["development.md<br>英語: 利用側を worktree からテストする、コミットごとのテストの走行、macOS で実アプリを probe する、<br>見た目の変更の前後の画像、yt-dlp のダウンロードの失敗、このライブラリーの CI、<br>利用側のリリース、その固定した依存、自動のパッチリリース"]
     docs --> d_dev_ja["development.ja.md<br>日本語"]
     docs --> d_arch["architecture.md<br>英語: 2 つのアプリに共通すること (構造、GUI のエンドポイント、NDJSON、フロントエンド、ビルド、アクセシビリティ) と、<br>このライブラリーのファイルの一覧、公開 API、モジュールの動き"]
     docs --> d_arch_ja["architecture.ja.md<br>日本語"]
@@ -310,7 +314,7 @@ graph LR
 
 ## How the modules work
 
-このライブラリーのモジュールの、今の動き。利用側の指示書が見出しの名前で指している節と、ライブラリーを変えるときに従う規則は、`AGENTS.md` (「Design decisions」) にある。
+このライブラリーのモジュールの、今の動き。ライブラリーか利用側を変えるときに従う規則は、`AGENTS.md` (「Design decisions」) にある。
 
 ### subprocess_kwargs() returns a new dict every time
 
@@ -364,8 +368,26 @@ subprocess は `LC_ALL=C` で走らせる。ロケールごとの翻訳 ("Dunkel
 - `_send_event()` は、NaN / Infinity を `null` にして、NDJSON の 1 行を書く。クライアントがいなくなっているときは、traceback を出して `ClientDisconnected` を上げる
 - `finish()` は、応答を終えてから、クライアントがまだ送ってくるものを、クライアントが閉じるか `_LINGER_SEC` がたつまで読む。ハンドラーは、自分が読まないリクエストの本文が届く前に答えることがある (`/browse`、`/update/status`、`/update/check`、利用側の `/load`、断ったリクエストの全部)。閉じたソケットに本文が届くと接続が reset され、まだ応答を読んでいないクライアントから応答を奪うことがある
 - `window.py`: `run_atexit_on_app_quit()` は、macOS の外では何もしない。利用側が `main()` から呼ぶ。pywebview の Quit のメニュー項目のアクションは `terminate:` で、AppKit は C の `exit()` でプロセスを終わらせる。そのためインタープリターは終了の処理をせず、atexit の関数も `TemporaryDirectory` のファイナライザーも走らない。最後のウィンドウを閉じたときは `webview.start()` から戻るので、それらは走る。この関数は `NSApplicationWillTerminateNotification` を監視して `atexit._run_exitfuncs()` を呼ぶ。`atexit._run_exitfuncs()` は、それぞれの関数を 1 回ずつ走らせる。その前に `faulthandler.dump_traceback_later(_QUIT_LIMIT_SEC, file=2, exit=True)` を仕掛ける。このスレッドは GIL を必要としない: 制限の時点でまだ動いているプロセスは、atexit の関数の中でも C の `exit()` の中でも、全部のスレッドのスタックをファイルディスクリプター 2 に書き、終了コード 1 で終わる。`tests/test_window.py` は、macOS で実際の `terminate:` を、この関数がある場合と無い場合、そしてそれぞれの場所で止まった場合について走らせる
-- `window.py`: `set_app_user_model_id()` は、Windows の外では何もしない。利用側が `main()` から呼ぶ。WebView2 の `AllowExternalDrop` (ファイルをドロップできるかどうか) は既定の true のままにするので、ページのドロップのハンドラーが、ドロップされたファイルを受け取る。pywebview (6.2.1) 自身が、WebView2 のスワイプでのナビゲーションを切る
+- `window.py`: `set_app_user_model_id()` は、Windows の外では何もしない。利用側が `main()` から呼ぶ ([Window icon](#window-icon))。WebView2 の `AllowExternalDrop` (ファイルをドロップできるかどうか) は既定の true のままにするので、ページのドロップのハンドラーが、ドロップされたファイルを受け取る。pywebview (6.2.1) 自身が、WebView2 のスワイプでのナビゲーションを切る
 - `window.py`: `centered_window_position(width, height)` は、Windows の外では `(None, None)` を返す。そのため利用側は、どの OS でも、結果を `webview.create_window()` の `x` と `y` に渡す。`x` と `y` が無いとき、Windows の pywebview (6.2.1) は、ウィンドウのハンドルを読んだ後に `StartPosition = CenterScreen` を設定し、ウィンドウは起動のたびに違う位置に開き、下の端が作業領域 (タスクバーを除いたディスプレイ) より下に出ることがある。`create_window()` は、`x` と `y` を倍率 100% でのピクセルで受け取り、ウィンドウの倍率を掛ける。この関数は、作業領域を `SystemParametersInfoW(SPI_GETWORKAREA)` で読み、`GetDpiForSystem() / 96` で割る: DPI を認識しないプロセスには、既に割られた作業領域と DPI 96 が見え、システムの DPI を認識するプロセスには、どちらも実際のピクセルで見え、どちらも同じ結果になる。`tests/test_window.py` は、100% と 150% でそれぞれの種類のプロセスに見える作業領域と DPI を、この関数に渡す。実際のディスプレイで確かめているのは 100% だけ。作業領域より大きいウィンドウは、作業領域の左か上の端から始まる。作業領域は主ディスプレイのもので、2 枚目のディスプレイと、100% と 150% 以外の倍率は確かめていない
+
+### Window icon
+
+PyInstaller の `EXE(icon=...)` は、EXE ファイル自体のアイコン (エクスプローラーに出るもの) だけを決める。pywebview のウィンドウのアイコン (タイトルバーとタスクバー) には、`webview.start(icon=...)` を明示して渡す必要がある (`create_window()` にアイコンの引数は無い)。
+
+macOS では、Dock とアプリのアイコンは `.app` の bundle から来る (`CFBundleIconFile` = `icon.icns`)。そこで `icon=` を渡すと、pywebview の Cocoa のバックエンドが `NSApplication.setApplicationIconImage_` を呼び、bundle のアイコンを `icon.ico` のビットマップそのもので上書きする。そのビットマップにはアイコンのグリッドの余白が無いので、macOS 26 の Dock は、bundle のアイコンのようにシステムのマスクを掛けた大きさではなく、端まで広がった (大きすぎる) アイコンを描く。
+
+Windows のタスクバーは、プロセスを AppUserModelID でまとめる。設定しないと、Python のランタイムの既定の ID が使われ、EXE に埋め込んだアイコンがタスクバーに出ない。
+
+### Theme and language settings (ui_settings)
+
+`UiSettings` は、テーマ・言語・タイトルの表示を、利用側が `Updater` にも渡す `SettingsStore` で読み書きする。利用側がそれとページに対してすることは `AGENTS.md` (「Theme and language settings」) に、ページがスクリプトを読み込む順は [Shared frontend scripts (web)](#shared-frontend-scripts-web) にある。
+
+- キー: `theme` (`light` / `dark` / `auto`。無いときと、ほかの値のときは `auto`)、`lang` (`en` / `ja`。無いときと、ほかの値のときは `null` で、ページは OS の言語に従う)、`titles` (`show` / `hide`。無いときと、ほかの値のときは `show`)。`update()` は、一度に 1 つだけ受け付ける
+- GUI のサーバーは、GET `/common/settings.js` に `script()` を `Cache-Control: no-store` で返し、POST `/settings` で `update()` を呼ぶ (`ValueError` は 400、`OSError` は 500)
+- `script()` は、`web/settings.js` の前に `window.analyzeSettingsStored = {...};` を付ける。読むときの検証を通った値だけが入るので、設定ファイルを書き換えても、任意の文字列はページに届かない。`titles` が入るのは、値が `hide` の間だけ: 利用側のテストは、`theme` と `lang` の入った行の全体を比べ、利用側自身の変更が届く前に、このライブラリーで走る
+- `window.analyzeSettings.save()` は、前の保存の応答を待ってから次の保存を送る。GUI のサーバー (`ThreadingHTTPServer`) はリクエストを並行して処理するので、続けて送ると、後に選んだ値が先に書かれ、前の値で上書きされることがある
+- `show_window_color_until_paint()`: macOS の pywebview (6.2.1) は、最初の読み込みが終わったときに WKWebView をウィンドウに付け、WKWebView は最初に描くまで白い背景を描く。`background_color` はウィンドウにだけ効くので、`events.before_show` で WKWebView の `drawsBackground` を切る。これで、ページが描かれるまでウィンドウの色が見える。Windows の WebView2 は、`background_color` を自分の背景 (`DefaultBackgroundColor`) に使うので、そこでは何もしない。WKWebView に触るのは、`before_show` がメインスレッドで走る pywebview (5.4 以降。`Event(self, True)`) だけ。`before_show` の無い pywebview (5.3 より前) では、登録せずに戻る。ハンドラーが別のスレッドで走る pywebview (5.3) では、何も変えない。この 2 つの場合と、背景を切れないときは、標準エラーに書き、ウィンドウはそのまま開く (利用側の `pyproject.toml` は、5.3 より前の pywebview も許す)
 
 ### Shared frontend scripts (web)
 
@@ -409,7 +431,23 @@ canvas はページのフォントを引き継がないので、`ui.js` が `CHA
 
 ### Bundled ffmpeg pin (ffmpeg_release)
 
-固定値のファイル、OS ごとの ffmpeg の同梱のしかた、固定値の更新のしかた、リリースのビルドでの検証は、`AGENTS.md` の同じ見出しの節にある。`ffmpeg_release.py` の部品:
+固定値は、利用側の `build_assets/ffmpeg.json`。それぞれの OS が同梱する ffmpeg / ffprobe の系列と、macOS のビルドとその著作権表示の URL と SHA256 を持つ。形と、まだ読める前の形は、`src/analyze_common/ffmpeg_release.py` の docstring にある。利用側の `build.py` が走らせる `analyze_common.build` は、`load_pin()` / `btbn_asset()` / `fetch_macos_binary()` を呼ぶ。
+
+- macOS: `build.py` は、固定値が指す semnil/ffmpeg-macos-build のリリースの zip を取得し、それぞれの中のバイナリーを、固定した SHA256 と照らす (違えばビルドが止まる)
+- 著作権表示: `macos_arm64.notices` は、リリースの `NOTICES.txt` で、macOS のバイナリーに入っている libopus と dav1d のコードの著作権表示とライセンス。省略できる (`NOTICES.txt` より前のリリースには無い)。固定値がこれを指すとき、`build.py` はそれも取得し、固定した SHA256 と照らして、`build_assets/bin/ffmpeg-NOTICES.txt` に置く。macOS のビルドは、それが無いと止まる (`check_prerequisites()`)。固定値に `notices` が無いとき、ビルドは、前のビルドが残した写しを消す。利用側の spec は、macOS で、このファイルがあるときだけ、`THIRD_PARTY_LICENSES.txt` の隣に同梱する。`THIRD_PARTY_LICENSES.txt` の libopus と dav1d の項目は、ファイルがあってもなくても成り立つ言い方で、`ffmpeg-NOTICES.txt next to this file` を指す。固定値が `notices` を指すとき、`analyze_common.testing.third_party_licenses` が、この指す文と spec を確かめる
+- Windows: `build.py` は、固定値の Windows の系列の win64 gpl のビルドを、BtbN/FFmpeg-Builds の `latest` から取得する。中身は毎日変わるので、SHA256 は固定しない。その系列が `latest` から消えると、ビルドは止まる
+- 2 つの系列は違うことがある: macOS は、semnil/ffmpeg-macos-build の新しいリリースのビルドをすぐに取る。Windows がそのリリースの系列を取るのは、BtbN にその win64 gpl のビルドがあるときだけ (それまでにどの系列を取るかは、下の `windows_series()` にある)。その前に作ったリリースは、OS ごとに違う系列を同梱する。Windows が追いつくことは、それだけで 1 回の固定値の更新になり、1 回のパッチリリースになる
+- 更新: 利用側の `.github/workflows/ffmpeg-watch.yml` が、毎日 `detect` を走らせ、新しい固定値をパッチリリースまで運ぶ ([Automatic patch release](development.ja.md#automatic-patch-release))。リリースの URL にはタグが入り、タグには版のほかにビルドの番号がある (`/releases/download/v9.1-1/ffmpeg.zip`)。そのため固定値は、GitHub API で読んだ最新のリリースのアセットから取る
+- 固定値を手で更新するときは、次のコマンドを利用側で走らせる。最新のリリースか BtbN の `latest` から違う固定値になるとき、コマンドは新しい固定値を `--candidate` のファイルに書き、`pin_update=true` を出す。そのときは、そのファイルを `build_assets/ffmpeg.json` へコピーする。コマンドは、`GITHUB_TOKEN` (または `GH_TOKEN`) があれば GitHub API に付け、無ければトークン無しで API を読む。`analyze_common` を import すると `__init__.py` が yt-dlp を読み込むので、利用側の依存 (`pip install -e .`) が要る
+
+  ```bash
+  PYTHONPATH=vendor/py-analyze-common/src .venv/bin/python -m analyze_common.ffmpeg_release detect \
+    --pin build_assets/ffmpeg.json --version-file src/<package>/__init__.py --candidate <tmpdir>/ffmpeg.json
+  ```
+
+- 検証: 利用側の `tests/test_ffmpeg_binary.py` は、PATH にある ffmpeg / ffprobe を、アプリ自身のコードを通して走らせる。何を比べるかは、利用側自身の文書にある。`EXPECT_FFMPEG_DIR` に同梱のバイナリーのディレクトリを渡すと、そこの ffmpeg / ffprobe が最初に見つかることを `find_executable()` で確かめ、見つからないときは skip せずに失敗する。リリースのビルド (`.github/workflows/release.yaml`) は、このテストを、配布物の中の写しに対して走らせる (Windows では PyInstaller が集めた `dist/<app>/_internal/bin`、macOS では署名した後の `.app` の `Contents/Frameworks/bin`)。失敗すると、成果物のアップロードと Draft の Release の作成へ進まない。`analyze_common.testing.release_workflow` は、そのステップの位置と、渡すディレクトリを、spec と `installer.iss` と照らす
+
+`ffmpeg_release.py` の部品:
 
 - リリース (`parse_macos_release()`): GitHub API の `releases/latest` が返す semnil/ffmpeg-macos-build のリリースのオブジェクト (`fetch_macos_release()`。`detect` がトークンを持つときは、それを付ける)。タグは `v<version>-<n>` で、`<version>` は `MAJOR.MINOR` か `MAJOR.MINOR.PATCH`、`<n>` は数字だけのビルドの番号 (semnil/ffmpeg-macos-build のリリースのワークフローが受け付けるもの) である。下書きでもプレリリースでもない (`releases/latest` はどちらも返さない)。アセットの `ffmpeg.zip` と `ffprobe.zip` を取り、それぞれが、`browser_download_url` が `https://github.com/semnil/ffmpeg-macos-build/releases/download/<tag>/<tool>.zip` のアセットちょうど 1 つでなければ失敗する。リリースに `NOTICES.txt` があれば、それも取り、`.../<tag>/NOTICES.txt` のアセット 1 つでなければ失敗する。固定値の `macos_arm64.series` はタグの `MAJOR.MINOR` の部分で、BtbN にその系列があれば Windows もその系列になる
 - SHA256 (`fetch_macos_build()`): リリースは、zip ごとの digest を `<zip の URL>.sha256` に載せる (zip の名前を書いた `sha256sum` の 1 行)。その行を読み、zip をダウンロードし、zip の SHA256 が違えば失敗し、URL と中のバイナリーの SHA256 を返す。固定値が持つのはこのバイナリーの値で、`build.py` の `fetch_macos_binary()` もこの値と照らす。ビルドは再現しない (ビルドのたびにバイナリーの SHA256 が変わる) ので、固定値は、リリースが公開したバイナリーの digest を持つ。ダウンロードにはトークンを付けない: GitHub はダウンロードを別のホストへ転送する。`NOTICES.txt` も同じように `NOTICES.txt.sha256` と照らし (`fetch_macos_notices()`)、固定値はそのファイル自身の digest を持つ。`build.py` の `fetch_macos_notices_text()` はこの値と照らす
@@ -419,6 +457,6 @@ canvas はページのフォントを引き継がないので、`ui.js` が `CHA
 - `detect` (CLI): 毎回最新のリリースと BtbN の `latest` を読む。リリースの系列か、どちらかの URL か、`NOTICES.txt` の URL が固定値と違うとき (`notices` の無い固定値は、それを持つリリースと違う) は、`fetch_macos_build()` で両方の macOS のビルドを、`fetch_macos_notices()` でリリースの `NOTICES.txt` を取る。それ以外のときはダウンロードしない。macOS のビルドか Windows の系列が固定値と違うときは、新しい固定値を `--candidate` に書く。Windows の系列がリリースの系列に追いついていない間は、`BtbN/FFmpeg-Builds latest has no win64 gpl build of the <series> series; Windows bundles <series>` を stderr に出す。出力の `series` は macOS の系列、`windows_series` は Windows の系列。パッチリリースが要るかどうか (`bump`) は、`__version__` が最新の `vX.Y.Z` のタグと等しく、かつ、今回固定値が変わるか、今の固定値がそのタグでリリースした固定値と違うときに `true` になる。タグがリリースした固定値 (`released_pin()`) は、そのタグの時点の固定値のファイルにある固定値。タグにファイルが無いときは、タグの後でファイルを足した最初のコミットの固定値。どちらも無いときは、後者の比較をしない
 - `detect` の `--pyproject` (利用側の `pyproject.toml`): `__version__` が最新の `vX.Y.Z` のタグと等しく、依存 `yt-dlp==<version>` の版が、このファイルと、そのタグの時点の同じファイルとで違うときも、`bump` は `true` になる (古い版に変わったときも数える)。`yt_dlp_version` はこのファイルの版、`released_yt_dlp_version` はタグの版。どちらかの `project.dependencies` に `yt-dlp==<version>` がちょうど 1 つ無ければ失敗する (`yt_dlp_pin()`)。このオプションが無いときは、2 つの出力は空で、比べない。yt-dlp の新しい版をサーバーに問い合わせることはしない
 - `detect` の `release_sha`: `__version__` が `MAJOR.MINOR.PATCH` で、`v{version}` のタグが無いとき、HEAD の first-parent の履歴の中で、その版を入れたコミット (`pending_release()`)。利用側の `ffmpeg-watch.yml` は、版上げがマージされたのにタグができなかった状態から再開するために、そのコミットを `tag-release.yml` に渡す。それ以外のときは空
-- `detect` の終了ステータス: 取得先のホストのどのアドレスも接続を受け付けなかったとき (`network.ConnectError`。単独でも、`URLError` の `reason` としても) は 3、そのほかの失敗 (timeout と、接続の後のエラーを含む) は 1、それ以外は 0。利用側の `ffmpeg-watch.yml` は、3 のとき、別の runner で detect をもう一度走らせる ([Automatic patch release](../AGENTS.md#automatic-patch-release))
+- `detect` の終了ステータス: 取得先のホストのどのアドレスも接続を受け付けなかったとき (`network.ConnectError`。単独でも、`URLError` の `reason` としても) は 3、そのほかの失敗 (timeout と、接続の後のエラーを含む) は 1、それ以外は 0。利用側の `ffmpeg-watch.yml` は、3 のとき、別の runner で detect をもう一度走らせる ([Automatic patch release](development.ja.md#automatic-patch-release))
 - 取得 (`_read()`: リリース、BtbN の一覧、zip の digest、ダウンロード) は、`network.urlopen()` を通る ([Fetching over HTTPS](#fetching-over-https-network))。トークンは GitHub API への 2 つの要求にだけ付け、応答が転送する先には付けない (`add_unredirected_header()`。urllib は、`add_header()` で足したヘッダーを、転送先のホストによらず転送後の要求に写す)
 - HTTP 429 を受けた `_read()` は、サーバーの `Retry-After` が示す時間だけ待って、同じ要求を 1 回だけ送り直す。値は秒数か HTTP の日時 ([RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3)) で、正しい形式かつ取得処理のタイムアウト以下のときに限る。前後の半角空白とタブは除き、HTTP の日時は 3 つの形式を受け付ける。旧形式の 2 桁の年は現在の時刻を基準に読む。`Retry-After` の重複や値の後ろの余計な文字は拒む。待つ前にエラー応答を閉じ、URL・HTTP ステータス・待ち時間を出力する。2 回目も 429、別の HTTP エラー、待ち時間の指定なし・不正・上限超過の場合は、URL・ステータス・`Retry-After` を示して失敗する。別の runner での再実行は求めない。

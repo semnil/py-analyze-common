@@ -2,7 +2,7 @@
 
 > English version: [development.md](development.md)
 
-analyze-loudness と analyze-spectrum (利用側) が、このライブラリーと共有する開発の手順。利用側のテストを git の worktree から走らせる、プルリクエストのコミットごとのテスト結果を取る、macOS で実アプリをマウスやキーボードの入力の合成なしで動かす、の 3 つを書く。最後の 2 つの節には、このライブラリーの CI の動きと、利用側の `ffmpeg-watch.yml` がすることを書く。以下、`<package>` は `analyze_loudness` か `analyze_spectrum`、`<product>` は `settings_dir()` に渡すフォルダー名 (`analyze-loudness` か `analyze-spectrum`)。
+analyze-loudness と analyze-spectrum (利用側) が、このライブラリーと共有する開発の手順。利用側のテストを git の worktree から走らせる、プルリクエストのコミットごとのテスト結果を取る、macOS で実アプリをマウスやキーボードの入力の合成なしで動かす、見た目の変更の画像を作る、失敗した yt-dlp のダウンロードを調べる、の順に書く。その後の節には、このライブラリーの CI の動き、利用側のリリースのしかた、リリースのジョブが入れるパッケージの固定のしかた、利用側の `ffmpeg-watch.yml` がすることを書く。以下、`<package>` は `analyze_loudness` か `analyze_spectrum`、`<product>` は `settings_dir()` に渡すフォルダー名 (`analyze-loudness` か `analyze-spectrum`)。
 
 ## Testing a consumer from a worktree
 
@@ -52,6 +52,23 @@ analyze-loudness と analyze-spectrum (利用側) が、このライブラリー
 
 実際の WKWebView のウィンドウでは、URL 欄にフォーカスがあるままウィンドウの幅が変わるとページが先頭へ動く現象 ([Shared frontend scripts](architecture.ja.md#shared-frontend-scripts-web) の `_afterResize()`) が、同じビルドでも、起動によって起きたり起きなかったりする。この probe は、アプリごとに 3 回以上の起動で行う。動かなかった起動が 1 回あるだけでは、「直った」と読めてしまう。
 
+## Before and after images of a visual change
+
+GUI の見た目を変えるプルリクエストの変更前後の画像は、`common.css` と利用側の `style.css` を 1 つのページに入れるハーネスを、ヘッドレスの Chrome で描いて作る。変更前の画像には変更の前の submodule のコミットの `common.css` を、変更後の画像には変更の後のものを使う: `--danger`、`--danger-fg`、`--error` は `common.css` が定義するので、その違いは、submodule の 2 つの版の間にだけ出る。
+
+## When a yt-dlp download fails
+
+リリースまでの経路には、YouTube からダウンロードするものが無い。そのため、固定した版がダウンロードできないことは、アプリでダウンロードが失敗して初めて分かる。失敗が報告されたら、版が原因かどうかを調べる:
+
+1. 失敗したリリースが同梱する版 (そのリリースのタグの時点の、利用側の `pyproject.toml` の固定値。master の固定値は、その後に動いていることがある) を入れた `.venv` で、**全長のダウンロード**を走らせる。`--test` (先頭の 10 KiB だけを取る) では 403 を見つけられない:
+   `.venv/bin/python -m yt_dlp -f bestaudio -o "<tmpdir>/%(id)s.%(ext)s" "<URL>"`
+   報告された URL と、3 種類の動画 (普通の動画、ライブのアーカイブ、Short) で走らせる
+2. 失敗したら、`pip install -U yt-dlp` で候補の版を入れて同じ確認をし、通った版を 3 つの `pyproject.toml` に、`AGENTS.md` の示す形 ([yt-dlp version pin](../AGENTS.md#yt-dlp-version-pin)) で書く。py-analyze-common を先にコミットする。その後、利用側の submodule の指す先は Dependabot が進める ([Changes that span this library and the consumers](../AGENTS.md#changes-that-span-this-library-and-the-consumers))。利用側では、`requirements/*.txt` を、`pyproject.toml` の変更と同じコミットで生成し直す ([Pinned release dependencies](#pinned-release-dependencies))。通った版が master に入ると、`ffmpeg-watch.yml` が次のパッチリリースを作る。失敗する版を固定した Draft の Release は、公開せずに消す
+
+- この確認は CI ではなく、手元の `.venv` で走らせる: GitHub のホストする runner からは、手元の機械なら最後まで取れる版と URL でも、全長のダウンロードが yt-dlp の `Sign in to confirm you're not a bot` で止まる
+- 1 本の動画の 1 回の 403 だけでは、版が壊れているとは言えない: 結論を出す前に、その動画をもう一度試し、別の普通の動画もダウンロードする
+- ビルドが固定した版を入れたかどうかは、CI のジョブのログの `Collecting yt-dlp==<version>` で分かる
+
 ## CI of this library
 
 CI (`.github/workflows/ci.yml`) は、プルリクエストと main への push で走る: その matrix は、Ubuntu 24.04 (`test`) と macOS 26 (`test-macos`) で、`fail-fast: false` で走る。どちらも Python 3.12 に `pip install -e . pytest pytest-cov` を入れ、`python -m pytest -q --cov --cov-report=xml` を走らせ、`coverage.xml` を artifact としてジョブ `coverage` に渡す。チェック `test` と `test-macos` は、main の必須チェックである。
@@ -64,16 +81,56 @@ GitHub では、初回の実行から 30 日間は再実行できる。`test-mac
 
 GitHub Actions はレポートを成果物として 90 日間保存する（`.github/workflows/ci.yml` の `retention-days`）。Codecov は、coverage.py が各 XML ファイルの `timestamp` に書いた生成時刻を 90 日前の日付と比べる（`.github/codecov.yml` の `codecov.max_report_age: '90d ago'`）。どちらの期限も、GitHub で再実行できる期間をすべて含む。
 
+## Releasing a consumer
+
+手順は `AGENTS.md` ([Release procedure](../AGENTS.md#release-procedure)) にある。リリースの 2 つのワークフローが、その手順のほかにすること:
+
+- `tag-release.yml` は、`__version__` を変えない push では何もせず、同じ名前のタグが別のコミットにすでにあるときは、それを動かさない。`workflow_dispatch` では、入力の `sha` のコミットを扱う。タグを付けるのは、そのコミットが master にあり、そのコミットか、同じツリーを持つ親のコミットで CI が成功しているときだけ (master の先頭を取り込んでからマージしたプルリクエストの head も含む)
+- `release.yaml` は、タグの push と、タグに対する `workflow_dispatch` でも、ビルドしてリリースする (ブランチに対する `workflow_dispatch` は、ビルドだけをする)
+
+## Pinned release dependencies
+
+利用側のリリースのジョブは、ビルドのときに版を解決するものを何も入れない:
+
+- Python のパッケージ: `requirements/release.txt` (`pyproject.toml` の依存と、その extra の `gui` と `dev`)。`requirements/release-build.txt` (それを入れる pip と、そのソース配布物とこのプロジェクトのビルドバックエンド) の後に、`--require-hashes --no-deps --no-build-isolation` で入れる。`sign-manifest` のジョブは、`requirements/sign-manifest.txt` (analyze_common が import する yt-dlp) だけを wheel で入れる
+- ビルドの道具: Inno Setup (Windows) はその GitHub のリリースから、create-dmg (macOS) は GitHub がタグから作るソースのアーカイブをダウンロードし、どちらも `release.yaml` の SHA256 (`INNOSETUP_SHA256`、`CREATE_DMG_SHA256`) と照らす
+- 固定しないもの: `build.py` がダウンロードする deno と、Windows の ffmpeg / ffprobe ([Bundled ffmpeg pin](architecture.ja.md#bundled-ffmpeg-pin-ffmpeg_release))
+
+`requirements/*.txt` は、uv が `pyproject.toml` と `requirements/*.in` から生成する (uv は `pyproject.toml` の extra の `dev` にある)。`pyproject.toml` の依存 (yt-dlp の固定値も含む) を変えたら、利用側のルートで次を走らせる。新しい版を取るときは、最初のコマンドに `--upgrade` を足す:
+
+```bash
+uv pip compile pyproject.toml --extra gui --extra dev --universal --python-version 3.12 --generate-hashes -o requirements/release.txt
+uv pip compile requirements/release-build.in -c requirements/release.txt --universal --python-version 3.12 --generate-hashes -o requirements/release-build.txt
+uv pip compile requirements/sign-manifest.in -c requirements/release.txt --universal --python-version 3.12 --generate-hashes -o requirements/sign-manifest.txt
+```
+
+`--python-version` は、`release.yaml` の `python-version` の値。利用側の `tests/test_release_workflow.py` は、次のどの場合にも失敗する。そのため、`pyproject.toml` を変えてこれらのファイルを生成し直していないブランチは、誰が開いたものでも CI を通らない:
+
+- `requirements/release.txt` が `pyproject.toml` を満たさない
+- ファイルが、ほかのオプションで生成されている
+- ファイルの先頭にあるコマンドを、そのファイル自身の固定値を条件にして走らせると、uv が解決を見つけられない (同じファイルの別のパッケージの要求を破る固定値がある)
+- uv の見つけた解決に、ファイルが固定していないパッケージか、別の環境マーカーで固定しているパッケージがある (リリースのジョブは `--no-deps` で入れるので、そのプラットフォームでは入らない)。または、ファイルが固定しているパッケージが、解決に無い
+
+Dependabot は、利用側の `.github/dependabot.yml` の `pyobjc` のグループで、`pyobjc-core` と `pyobjc-framework-*` をまとめて更新する。
+
 ## Automatic patch release
 
-利用側の `.github/workflows/ffmpeg-watch.yml` がすることを、ジョブごとに書く。前提と、人がすることは、`AGENTS.md` の同じ見出しの節にある。
+利用側の `.github/workflows/ffmpeg-watch.yml` が毎日 (と `workflow_dispatch` で) することを、ジョブごとに書く。Draft の Release ができるまで、人の手は入らない。ボットは、レビュー無しでプルリクエストをマージする。
 
-1. detect: ジョブが始まった時点の master の先頭を、タグと履歴も含めて checkout し、`build_assets/ffmpeg.json` を semnil/ffmpeg-macos-build の最新のリリースと BtbN の `latest` と比べる ([Bundled ffmpeg pin](../AGENTS.md#bundled-ffmpeg-pin-ffmpeg_release))。macOS はそのリリースのビルドを取り (変わったときは、zip ごとにリリースが載せる SHA256 と照らす)、Windows は `latest` にリリースの系列があればその系列を取り、無ければ、今の系列からリリースの系列までの間で `latest` にある一番新しい系列を取る。そのどちらかが固定値と違うとき (新しいリリースが出たとき、リリースが変わらないまま `latest` に新しい Windows の系列が出たときも含む) に、新しい固定値を作る。`__version__` が最新の `vX.Y.Z` のタグと等しく、かつ、今回固定値が変わるか、今の固定値がそのタグでリリースした固定値 (タグの中の固定値のファイル。タグにファイルが無いときは、タグの後でファイルが最初に足されたときの固定値) と違うか、`pyproject.toml` の `yt-dlp==` の固定値 (master では Dependabot のプルリクエストが動かす。[yt-dlp version pin](../AGENTS.md#yt-dlp-version-pin)) がそのタグのものと違うときに、パッチリリースを作る
+前提:
+
+- 利用側のリポジトリに GitHub App を入れ、リポジトリの権限 Contents (読み書き) と Pull requests (読み書き) を与える。その client ID をリポジトリの変数 `FFMPEG_WATCH_APP_CLIENT_ID` に、秘密鍵 (`.pem` の中身) をリポジトリの secret `FFMPEG_WATCH_APP_PRIVATE_KEY` に置く。land が作るトークンは、この 2 つの権限だけを持つ。変数か secret が無いと、land は最初のステップで失敗する
+- 同じ App を semnil/ffmpeg-macos-build にも入れ、そのリポジトリにも同じ変数と secret を置く。利用側の `.github/workflows/ffmpeg-build-dispatch.yml` は、そのリポジトリと Contents だけに限った App のトークンで、毎日そのリポジトリへ `repository_dispatch` のイベント `check-upstream` を送る。そのリポジトリの `upstream.yml` は、App のトークンでプルリクエストを開く (そのリポジトリの README の「Workflows」の節)。そこに App が入っていないと、`ffmpeg-build-dispatch.yml` は最初のステップで失敗し、ffmpeg-macos-build が上流の新しいリリースを確かめるのは、人が `upstream.yml` を手で走らせたときだけになる
+
+ジョブは、次の順に走る:
+
+1. detect: ジョブが始まった時点の master の先頭を、タグと履歴も含めて checkout し、`build_assets/ffmpeg.json` を semnil/ffmpeg-macos-build の最新のリリースと BtbN の `latest` と比べる ([Bundled ffmpeg pin](architecture.ja.md#bundled-ffmpeg-pin-ffmpeg_release))。macOS はそのリリースのビルドを取り (変わったときは、zip ごとにリリースが載せる SHA256 と照らす)、Windows は `latest` にリリースの系列があればその系列を取り、無ければ、今の系列からリリースの系列までの間で `latest` にある一番新しい系列を取る。そのどちらかが固定値と違うとき (新しいリリースが出たとき、リリースが変わらないまま `latest` に新しい Windows の系列が出たときも含む) に、新しい固定値を作る。`__version__` が最新の `vX.Y.Z` のタグと等しく、かつ、今回固定値が変わるか、今の固定値がそのタグでリリースした固定値 (タグの中の固定値のファイル。タグにファイルが無いときは、タグの後でファイルが最初に足されたときの固定値) と違うか、`pyproject.toml` の `yt-dlp==` の固定値 (master では Dependabot のプルリクエストが動かす。[yt-dlp version pin](../AGENTS.md#yt-dlp-version-pin)) がそのタグのものと違うときに、パッチリリースを作る
 2. smoke: detect が記録したコミットそのものを checkout し、macOS と Windows の runner で、そのコミットの固定値 (`pin_update=true` のときは、候補の artifact で置き換える) を使って `build.py --ffmpeg-only` で取得したバイナリーに、`tests/test_ffmpeg_binary.py` を走らせる
-3. land: 固定値のプルリクエスト (`ffmpeg-watch/pin-<macOS の系列>-<Windows の系列>-<run id>-<attempt>`) と、版上げだけのプルリクエスト (`ffmpeg-watch/bump-v<version>-<run id>-<attempt>`、`chore: update the version to vX.Y.Z`。本文には、detect の読んだ ffmpeg の系列と yt-dlp の版、最新のリリースの yt-dlp の版 (違うときだけ) を書く) を、この順に開く。push、プルリクエストを開くこと、自動マージを有効にすることは GitHub App のトークン (前提は `AGENTS.md` の同じ見出しの節) で行い、プルリクエストと走行を読むのは GITHUB_TOKEN で行う。それぞれのプルリクエストは、`pull_request` の CI (`Test 🧪`) と `dependabot-auto-merge.yml` (`auto-merge`) の走行、`pull_request_target` の `workflow-checks.yml` (`action-pins`) の走行を起こす。head のコミットでその 3 つの走行が成功すると、land はそのコミットに自動マージを有効にし (`gh pr merge --auto --merge --match-head-commit`)、GitHub がプルリクエストをマージするのを待つ。GitHub は、master のルールセットの必須チェックが全部通ったときにマージする。`gh` は、プルリクエストがもうマージできると読み取ったときは、自分でマージする。`gh` が読み取った後に最後の必須チェックが通ったプルリクエストには、GitHub が自動マージを有効にすることを拒む (`Pull request is in clean status`)。そのため land は、この呼び出しを 10 秒おきに 3 回まで行う。必須チェックの 1 つの `codecov/project` は、CI の走行の後に Codecov が報告する。`gh pr checks --required` が並べるのは報告済みのチェックだけなので、このコマンドの答えを見て行うマージは、`codecov/project` が報告される前になることがあり、ルールセットがそれを拒む。版上げのマージの後、master への push の CI の走行が成功すると、`tag-release.yml` がマージコミットにタグを付ける ([Release procedure](../AGENTS.md#release-procedure) の手順 2)。これらのプルリクエストに GITHUB_TOKEN は使わない: GITHUB_TOKEN が開くプルリクエストは `pull_request_target` の走行を起こさず、その `pull_request` の走行は承認を待つ。また、`workflow_dispatch` で起こした走行のチェックは、master のルールセットの必須チェックとして数えられない (そういうプルリクエストのマージは、`3 of 3 required status checks are expected.` で拒まれた)
+3. land: 固定値のプルリクエスト (`ffmpeg-watch/pin-<macOS の系列>-<Windows の系列>-<run id>-<attempt>`) と、版上げだけのプルリクエスト (`ffmpeg-watch/bump-v<version>-<run id>-<attempt>`、`chore: update the version to vX.Y.Z`。本文には、detect の読んだ ffmpeg の系列と yt-dlp の版、最新のリリースの yt-dlp の版 (違うときだけ) を書く) を、この順に開く。push、プルリクエストを開くこと、自動マージを有効にすることは GitHub App のトークン (上の前提) で行い、プルリクエストと走行を読むのは GITHUB_TOKEN で行う。それぞれのプルリクエストは、`pull_request` の CI (`Test 🧪`) と `dependabot-auto-merge.yml` (`auto-merge`) の走行、`pull_request_target` の `workflow-checks.yml` (`action-pins`) の走行を起こす。head のコミットでその 3 つの走行が成功すると、land はそのコミットに自動マージを有効にし (`gh pr merge --auto --merge --match-head-commit`)、GitHub がプルリクエストをマージするのを待つ。GitHub は、master のルールセットの必須チェックが全部通ったときにマージする。`gh` は、プルリクエストがもうマージできると読み取ったときは、自分でマージする。`gh` が読み取った後に最後の必須チェックが通ったプルリクエストには、GitHub が自動マージを有効にすることを拒む (`Pull request is in clean status`)。そのため land は、この呼び出しを 10 秒おきに 3 回まで行う。必須チェックの 1 つの `codecov/project` は、CI の走行の後に Codecov が報告する。`gh pr checks --required` が並べるのは報告済みのチェックだけなので、このコマンドの答えを見て行うマージは、`codecov/project` が報告される前になることがあり、ルールセットがそれを拒む。版上げのマージの後、master への push の CI の走行が成功すると、`tag-release.yml` がマージコミットにタグを付ける ([Release procedure](../AGENTS.md#release-procedure) の手順 2)。これらのプルリクエストに GITHUB_TOKEN は使わない: GITHUB_TOKEN が開くプルリクエストは `pull_request_target` の走行を起こさず、その `pull_request` の走行は承認を待つ。また、`workflow_dispatch` で起こした走行のチェックは、master のルールセットの必須チェックとして数えられない (そういうプルリクエストのマージは、`3 of 3 required status checks are expected.` で拒まれた)
 4. 人が Release を公開する ([Release procedure](../AGENTS.md#release-procedure) の手順 4)
 
+- detect が 3 で終わったとき (ホストのどのアドレスも接続を受け付けなかったとき。[Bundled ffmpeg pin](architecture.ja.md#bundled-ffmpeg-pin-ffmpeg_release))、detect のジョブは警告を出して成功で終わり、ジョブ `retry` が、入力 `detect_attempt` を 1 つ増やして master で `ffmpeg-watch.yml` を起こす。これで detect は別の runner で走る。3 回目も 3 で終わると、detect は走行を失敗にする。ホストに接続できない runner は、ほかの runner が接続できる間も、数分のあいだ接続できないままのことがある
 - 前の走行のプルリクエスト (head が `ffmpeg-watch/` の、開いているプルリクエスト) が残っているとき、land は何も変えずに失敗する。そのプルリクエストを閉じるかマージしてから、もう一度走らせる。ブランチ名は走行ごとに違う (run id と attempt) ので、プルリクエストを開く前に失敗した走行が push したブランチは、次の走行の push とぶつからない (そのブランチは、プルリクエストの無いまま残る)。固定値のプルリクエストだけがマージされ、版上げが残っているとき、次の走行の detect は、「今の固定値が、最新のタグがリリースした固定値と違う」として、版上げから再開する。版上げがマージされたのにタグが無いとき (たとえば、その push の CI の走行が失敗したとき)、次の走行の detect は、`__version__` をその値にした master のコミットを報告し (`release_sha`)、land がそのコミットを渡して `tag-release.yml` を起こす。タグがすでにあれば、何もしない
 - smoke か、プルリクエストの走行のどれか (CI、auto-merge、action-pins) が失敗したとき、または走行が 3 分以内に始まらないとき、land はそこで止まり、マージしない
-- land は、PR ごとにブランチを作るために master を fetch し、取った `build_assets/ffmpeg.json` を比べる。その固定値が detect の比べたもの (detect の出力 `pin_blob`。detect が取り出した commit の固定値の blob) でないとき、land は固定値の PR のブランチを push する前に失敗する。そのため、detect の後に master で変わった固定値を、新しい固定値で上書きしない。その固定値が smoke の試したもの (`pin_update=true` のときは新しい固定値、それ以外は detect の比べた固定値) でないときは、版上げのブランチを push する前に失敗する。次の走行の detect が、master の固定値と比べる。その fetch の後に master で変わった固定値 (land がブランチを push する間や、PR がマージを待つ間に変わったもの) は確かめない。`master` の必須チェックは、ブランチが最新であることを求めないため ([Releasing a consumer](../AGENTS.md#releasing-a-consumer))
+- land は、PR ごとにブランチを作るために master を fetch し、取った `build_assets/ffmpeg.json` を比べる。その固定値が detect の比べたもの (detect の出力 `pin_blob`。detect が取り出した commit の固定値の blob) でないとき、land は固定値の PR のブランチを push する前に失敗する。そのため、detect の後に master で変わった固定値を、新しい固定値で上書きしない。その固定値が smoke の試したもの (`pin_update=true` のときは新しい固定値、それ以外は detect の比べた固定値) でないときは、版上げのブランチを push する前に失敗する。どちらの失敗でも、もう一度走らせる: 次の走行の detect が、master の固定値と比べる。その fetch の後に master で変わった固定値 (land がブランチを push する間や、PR がマージを待つ間に変わったもの) は確かめない。`master` の必須チェックは、ブランチが最新であることを求めないため ([Releasing a consumer](../AGENTS.md#releasing-a-consumer))
 - land が、GitHub がプルリクエストをマージするのを待っている間、自動マージを有効にする呼び出しの 3 回目の失敗、必須チェックの失敗、マージされないまま閉じられたプルリクエスト、マージの無いままの 10 分は、どれも land を止める。land がプルリクエストの自動マージを有効にした後は、プルリクエストがマージされるか閉じられる前に land のステップを終わらせるもの (上のどれかの停止、失敗したコマンド、取り消されたジョブのステップに runner が送る SIGINT) が何であっても、ステップは出る前に GitHub を呼んで、その自動マージを外す。そのため、後から通ったチェックがプルリクエストをマージすることは無い。その呼び出しが失敗すると、ステップはエラー `could not turn the auto-merge of #<number> off, so it can still merge` で失敗する。取り消されたジョブでは、runner は SIGINT の 7.5 秒後に SIGTERM でステップのシェルを終わらせ (actions/runner `src/Runner.Sdk/ProcessInvoker.cs`)、ステップは、そのときまだ走っている呼び出しを待たない: その呼び出しが終わらなければ、自動マージは有効のまま残り、エラーは報告されない
